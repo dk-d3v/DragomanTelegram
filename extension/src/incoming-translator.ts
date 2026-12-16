@@ -13,7 +13,8 @@ export type MessageState =
 
 interface Page {
   openChat(): { id: string } | null;
-  messageIds(): string[];
+  /** Null while the messages of the open chat are not on the page yet. */
+  messageIds(): string[] | null;
   readMessage(id: string): { author: 'partner' | 'owner'; text: string | null } | null;
 }
 interface View {
@@ -50,12 +51,16 @@ export class IncomingTranslator {
       this.#chatId = chatId;
       this.#settled = false;
       this.#newest = 0;
-      clearTimeout(this.#settleTimer);
-      if (chatId !== null) this.#waitForRest();
+      this.#stopWaiting();
     }
     if (chatId === null) return;
 
     const ids = this.#page.messageIds();
+    if (!ids) {
+      this.#stopWaiting(); // The time to settle runs from the first messages, not from the click on the chat.
+      return;
+    }
+    if (!this.#settled && this.#settleTimer === undefined) this.#waitForRest();
     this.#findNew(ids);
     for (const id of ids) this.#draw(this.#key(id));
   }
@@ -65,8 +70,13 @@ export class IncomingTranslator {
   }
 
   #waitForRest(): void {
-    clearTimeout(this.#settleTimer);
+    this.#stopWaiting();
     this.#settleTimer = setTimeout(() => { this.#settled = true; }, SETTLE_MS);
+  }
+
+  #stopWaiting(): void {
+    clearTimeout(this.#settleTimer);
+    this.#settleTimer = undefined;
   }
 
   /** A message is new when its id is above all seen before; anything else is history that scrolled in. */

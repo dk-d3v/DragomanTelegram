@@ -1,3 +1,4 @@
+import { actionButton } from './action-button.ts';
 import type { TelegramPage } from './page-adapter.ts';
 
 export interface Notice {
@@ -20,13 +21,6 @@ export function showNotice(page: Pick<TelegramPage, 'noticePlace'>, notice: Noti
   element.setAttribute('role', 'status');
   element.lang = 'tr';
   element.textContent = notice.text;
-  if (notice.action) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'tt-action';
-    button.textContent = notice.action.text;
-    button.addEventListener('click', notice.action.run);
-    element.append(' ', button);
-  }
+  if (notice.action) element.append(' ', actionButton(document, notice.action.text, notice.action.run));
   place.append(element);
 }

@@ -1,8 +1,12 @@
+import { IncomingTranslator } from './incoming-translator.ts';
+import { MessageView } from './message-view.ts';
 import { showNotice, type Notice } from './notice.ts';
 import { TelegramPage } from './page-adapter.ts';
 import { WorkerConnection } from './worker-connection.ts';
 
 const SCAN_DELAY_MS = 50;
+// Phase 1 has one fixed language; phase 3 replaces this with the language of the chat.
+const LANGUAGE = { language: 'English', prompt: '', model: 'haiku' };
 
 const page = new TelegramPage(document);
 const reload = { text: 'Sayfayı yenile', run: () => location.reload() };
@@ -32,11 +36,16 @@ function start(): void {
     () => chrome.runtime?.id !== undefined,
   );
 
+  const translator = new IncomingTranslator(page, new MessageView(page), (items) =>
+    connection.request({ type: 'translate', priority: 'incoming', direction: 'toOwner', ...LANGUAGE, context: [], items }),
+  );
+
   let scanTimer: ReturnType<typeof setTimeout> | undefined;
   const scanSoon = () => {
     scanTimer ??= setTimeout(() => {
       scanTimer = undefined;
       connection.check();
+      translator.scan();
       drawNotice();
     }, SCAN_DELAY_MS);
   };

@@ -5,7 +5,7 @@ import type { HostResponse, TranslationItem } from '../shared/protocol.ts';
 interface Row { id: string; author?: 'partner' | 'owner'; text?: string | null }
 
 let chat: string | null;
-let rows: Row[];
+let rows: Row[] | null;
 let drawn: { chat: string | null; id: string; state: MessageState; retry: () => void }[];
 let sent: TranslationItem[][];
 let answer: (items: TranslationItem[]) => HostResponse | Promise<HostResponse>;
@@ -34,9 +34,9 @@ beforeEach(() => {
   chat = null; rows = []; drawn = []; sent = []; answer = translated;
   const page = {
     openChat: () => (chat === null ? null : { id: chat }),
-    messageIds: () => rows.map(({ id }) => id),
+    messageIds: () => rows?.map(({ id }) => id) ?? null,
     readMessage: (id: string) => {
-      const row = rows.find((entry) => entry.id === id);
+      const row = rows?.find((entry) => entry.id === id);
       return row ? { author: row.author ?? 'partner' as const, text: row.text === undefined ? `text ${id}` : row.text } : null;
     },
   };
@@ -154,4 +154,23 @@ test('a translation that arrives after the chat was changed is not drawn on the 
   await open('7', [{ id: '1' }, { id: '2' }]);
   translator.scan();
   expect(last('2')).toEqual({ status: 'done', text: 'TR text 2' });
+});
+
+test('a chat that Telegram is still loading has no new messages, however long it takes', async () => {
+  chat = '7'; rows = null;
+  translator.scan();
+  await passTime(5000);
+  await show({ id: '1' }, { id: '2' });
+  await passTime(1100);
+  expect(sent).toEqual([]);
+  await show({ id: '1' }, { id: '2' }, { id: '3', text: 'Hello' });
+  expect(texts()).toEqual([['Hello']]);
+});
+
+test('loading again in the middle of a chat does not hide a new message', async () => {
+  await open('7', [{ id: '1' }]);
+  rows = null;
+  translator.scan();
+  await show({ id: '1' }, { id: '2', text: 'Hello' });
+  expect(texts()).toEqual([['Hello']]);
 });

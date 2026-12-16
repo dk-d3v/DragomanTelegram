@@ -1,5 +1,23 @@
 /* Colours and sizes come from the variables of Telegram Web A, so both of its themes apply. */
 
+/* The line and the smaller type keep a translation apart from the partner's own words. */
+.tt-translation {
+  clear: both;
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  color: var(--color-text, inherit);
+  font-size: 15px;
+  line-height: 20px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Telegram's own secondary colour is too faint here for small text. */
+.tt-translation[data-status='pending'] {
+  color: color-mix(in srgb, var(--color-text, currentColor) 70%, transparent);
+}
+
 /* The header and the panes under it float over the messages; the notice floats below them. */
 .MiddleHeaderPanesIsland {
   anchor-name: --tt-panes;
