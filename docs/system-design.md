@@ -503,7 +503,7 @@ Failure cases and the response:
 |---|---|
 | Native host not installed or crashed | Service worker retries the connection with a growing wait (1, 2, 5, 10 seconds). Requests fail with `HOST_UNREACHABLE` meanwhile. Outgoing messages are not sent. |
 | Service worker stopped by Chrome | An open native connection keeps it alive. If it stops anyway, the content script's next request starts it again and it reconnects. |
-| Extension reloaded while a Telegram tab is open | The content script in the open tab notices that its extension is gone, stops intercepting and asks for a page reload, as in the sister project. |
+| Extension reloaded while a Telegram tab is open | The content script in the open tab notices that its extension is gone and asks for a page reload. Until then Enter sends nothing and says so; letting it through would send the Turkish text. |
 | Worker hangs | Request times out; the worker is killed and replaced. |
 | Usage limit reached | `USAGE_LIMIT` shown once in the chat header, not on every message. The owner can still send with Ctrl+Enter. |
 | Telegram page changed | Page self-check disables the extension in that tab and names the missing part. |

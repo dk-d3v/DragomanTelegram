@@ -15,11 +15,12 @@ export function actionButton(document: Document, text: string, act: () => void):
 
 /**
  * Telegram takes Enter in a capturing handler on the document, even when a button
- * has the focus, so the keys of our buttons have to be held back on the window.
+ * has the focus, so the keys of our buttons have to be held back on the window. To be
+ * called before any other key handler of the extension is added there.
  */
 export function keepButtonKeys(window: Window): void {
   window.addEventListener('keydown', (event) => {
     const isOurs = (event.target as Element | null)?.classList?.contains(CLASS);
-    if (isOurs && (event.key === 'Enter' || event.key === ' ')) event.stopPropagation();
+    if (isOurs && (event.key === 'Enter' || event.key === ' ')) event.stopImmediatePropagation();
   }, true);
 }

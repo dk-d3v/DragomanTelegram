@@ -3,7 +3,7 @@ import { actionButton } from './action-button.ts';
 import type { MessageState } from './incoming-translator.ts';
 import type { TelegramPage } from './page-adapter.ts';
 
-const PROBLEMS: Record<ErrorCode, string> = {
+export const PROBLEMS: Record<ErrorCode, string> = {
   HOST_UNREACHABLE: 'Çeviri programına ulaşılamadı.',
   CLAUDE_NOT_FOUND: 'Claude Code bu bilgisayarda bulunamadı.',
   NOT_LOGGED_IN: "Claude Code'da oturum açın, sonra tekrar deneyin.",
