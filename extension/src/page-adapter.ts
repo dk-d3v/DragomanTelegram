@@ -14,10 +14,10 @@
  *   message (class ActionMessage). The marker .bottom-marker repeats the id.
  * - .content-inner is the inside of a bubble; .text-content in it holds the text, with
  *   the time in .MessageMeta at its end.
+ * - An emoji is an <img> with the character in alt. A quoted message stands in
+ *   .message-subheader, outside .text-content. An edited message has the class was-edited.
  * - Read in the source at commit 37a8b9b and not yet seen on the page: the owner's
- *   messages have the class own; an emoji is an <img> with the character in alt where
- *   the system lacks it; .Reactions can stand at the end of .text-content; a quoted
- *   message is .EmbeddedMessage, outside .text-content.
+ *   messages have the class own; .Reactions can stand at the end of .text-content.
  * - The live page has no data-testid attributes, although the source has them.
  */
 const CHAT = '.messages-layout';

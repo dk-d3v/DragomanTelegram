@@ -373,8 +373,16 @@ run have the classes `first-in-group` and `last-in-group`; the text is
 `.text-content` inside `.content-inner`, with the time in `.MessageMeta` at its
 end. A translation is appended to `.content-inner`, and the bubble grows with
 it. While a chat is loading, the list holds `.Loading` in place of the messages
-(from the source). Not seen yet: a message of the owner, a reply, an emoji and
-an edited message.
+(from the source). An emoji is an image with the character in `alt`; a quoted
+message stands in `.message-subheader`, outside `.text-content`; an edited
+message has the class `was-edited` and "edited" in front of its time. Not seen
+yet: a message of the owner.
+
+Three live messages (a plain one, one with emoji, a reply) were translated
+correctly on 2026-12-16. Their translations stayed while the chat was scrolled
+and after it was closed and opened again. A translation removed by hand was
+back after 70 ms (Q10). Until phase 4 an edited message keeps the translation
+of its first wording.
 
 - **Chat id:** the part of the page address after `#`. It is `#<chat id>` or, in a topic or a comment thread, `#<chat id>_<thread id>`; the views of pinned and scheduled messages add `_pinned` or `_scheduled`. The chat id is always a number: positive for a person, negative for a group or channel, and the owner's own id for Saved Messages. The extension uses the number before the first `_`. A renamed contact or group keeps its chat language, which the sister project could not offer.
 - **Message id:** the `data-message-id` attribute of a message element (`div.Message`, also marked `data-testid="message"`). A message that is still being sent has a temporary id that is not a whole number; when Telegram's server confirms it, the same element gets the final id. The extension stores nothing under a temporary id.

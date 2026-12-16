@@ -38,7 +38,7 @@ describe('reading messages', () => {
     expect(page.messageIds()).toBeNull();
   });
 
-  // The markup of these was read in Telegram's source, not recorded from the page.
+  // The class own and .Reactions were read in Telegram's source; the rest is as recorded.
   test('a message of the owner', () => {
     query('#message-103').classList.add('own');
     expect(page.readMessage('103')!.author).toBe('owner');
@@ -46,12 +46,12 @@ describe('reading messages', () => {
 
   test('emoji images, line breaks and reactions', () => {
     const text = query('#message-103 .text-content');
-    text.innerHTML = 'Hi <img class="emoji emoji-small" alt="🙂"><br>there<div class="Reactions">3</div>' + text.querySelector('.MessageMeta')!.outerHTML;
-    expect(page.readMessage('103')!.text).toBe('Hi 🙂\nthere');
+    text.innerHTML = 'Hi <img src="" class="emoji emoji-small opacity-transition slow shown open" alt="✅" draggable="false"><br>there<div class="Reactions">3</div>' + text.querySelector('.MessageMeta')!.outerHTML;
+    expect(page.readMessage('103')!.text).toBe('Hi ✅\nthere');
   });
 
   test('a reply is read without the message it quotes', () => {
-    query('#message-103 .content-inner').insertAdjacentHTML('afterbegin', '<div class="message-subheader"><div class="EmbeddedMessage"><p class="embedded-text-wrapper">Quoted</p></div></div>');
+    query('#message-103 .content-inner').insertAdjacentHTML('afterbegin', '<div class="message-subheader"><div class="DbUwzy9t peer-color-6 Cm9Nsgvf EmbeddedMessage no-selection"><div class="ripple-container"></div><div class="message-text"><p class="embedded-text-wrapper shared-canvas-container">Quoted</p><div class="message-title"><span class="embedded-sender-wrapper"><span class="embedded-sender">Test Partner</span></span></div></div></div></div>');
     expect(page.readMessage('103')!.text).toBe('The second text');
   });
 });
