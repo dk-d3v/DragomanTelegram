@@ -22,6 +22,7 @@ describe('reading the box', () => {
     ['an empty box', '<p></p>', ''],
     ['lines, empty lines and line breaks', '<p>bir</p><p></p><p>iki<br>üç</p>', 'bir\n\niki\nüç'],
     ['emoji images', '<p>Selam <img alt="👍" contenteditable="false">!</p>', 'Selam 👍!'],
+    ['an emoji at the end of a line, after which the editor puts helpers of its own', '<p>ekte <img alt="👍" contenteditable="false"><img class="ProseMirror-separator" alt=""><br class="ProseMirror-trailingBreak"></p><p>son</p>', 'ekte 👍\nson'],
     ['formatted text and links', '<p>çok <strong>önemli</strong> <a href="https://a.b">https://a.b</a></p>', 'çok önemli https://a.b'],
     ['a numbered list, which typing "1. " makes', '<ol><li><div><span contenteditable="false" hidden=""></span><div><div><p>kargo</p></div></div></div></li><li><div><p>fatura</p></div></li></ol><p></p>', '1. kargo\n2. fatura'],
     ['a list that starts later', '<ol start="3"><li><p>kargo</p></li></ol><p></p>', '3. kargo'],

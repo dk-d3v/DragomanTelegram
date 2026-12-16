@@ -22,7 +22,8 @@
  * - In a group, .sender-group-container holds a run of messages of one sender and the
  *   sender's .Avatar[data-peer-id].
  * - #editable-message-text is the message box, a ProseMirror editor. A line is a <p>;
- *   Shift+Enter makes a <br>, and an empty line holds br.ProseMirror-trailingBreak. Typing
+ *   Shift+Enter makes a <br>. An empty line holds br.ProseMirror-trailingBreak, and after an
+ *   emoji at the end of a line there is an img.ProseMirror-separator as well. Typing
  *   "1. " or "- " makes a real list, and **x** real bold text.
  * - A paste of text/plain is read as Markdown, one of text/html is not, except for marks
  *   inside a line such as **x**. A paste over a selection replaces lines but not a list;
@@ -51,6 +52,8 @@ const SEND_BUTTON = 'button.main-button';
 const SUGGESTIONS = '.rich-editor-tooltips-host.is-suggestion';
 const ENLARGED = '.rich-input-expanded';
 const DIALOG_OPEN = 'has-open-dialog';
+/** What the editor adds for its own use; not part of the content. */
+const EDITOR_HELPERS = '.ProseMirror-trailingBreak, .ProseMirror-separator';
 const OTHER_FIELD = 'input, textarea, select, [contenteditable="true"]';
 
 const SELECTION_LIMIT_MS = 200;
@@ -282,7 +285,8 @@ function contentOf(box: Element): BoxContent {
     if (node.nodeType === 3) return node.nodeValue ?? '';
     if (node.nodeType !== 1) return '';
     const element = node as Element;
-    if (element.nodeName === 'BR') return element.classList.contains('ProseMirror-trailingBreak') ? '' : '\n';
+    if (element.matches(EDITOR_HELPERS)) return '';
+    if (element.nodeName === 'BR') return '\n';
     const alt = element.nodeName === 'IMG' && element.getAttribute('alt');
     if (alt) return alt;
     if (!FORMATTING.has(element.nodeName)) isWhole = false;
