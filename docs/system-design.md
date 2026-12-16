@@ -538,7 +538,7 @@ translation dropped a word.
 | Q4 | Is Haiku accurate enough on real chat text, or should the default be Sonnet at a higher delay? Open in the sister project too. | Phase 3; take the sister project's result if it exists by then |
 | Q5 | Can the extension read Telegram's "send with Enter or Ctrl+Enter" setting reliably? The source keeps it as `messageSendKeyCombo` in the page's IndexedDB under `tt-shared-state`. | Phase 2 |
 | Q6 | How is a mention put back into the message box so that it is a real mention? | Phase 4 |
-| Q7 | Does this project's native host start from the development profile next to the sister project's, and does Telegram Web stay logged in there between runs? | Phase 1, first steps |
+| Q7 | Does this project's native host start from the development profile next to the sister project's, and does Telegram Web stay logged in there between runs? | Answered 2026-12-16: yes to both. The host starts from the development profile with both extensions loaded and both registrations in place, and the Telegram login survived closing the browser |
 | Q8 | In the enlarged message box, where Telegram sends on Ctrl+Enter, should the extension translate on Ctrl+Enter? F7 says Ctrl+Enter sends untranslated, so the two wishes meet in one key. | The owner; default is to leave the enlarged box alone |
 | Q9 | Does the owner want a per-chat mode that translates incoming messages only on request, for busy groups and channels? | The owner; not part of this version |
 | Q10 | When an element added by the extension is removed by a redraw of the page, how often does that happen, and is putting it back visible as flicker? | Phase 1 |
