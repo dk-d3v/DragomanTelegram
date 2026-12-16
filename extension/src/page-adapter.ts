@@ -32,8 +32,10 @@
  *   with all formatting.
  * - button.main-button has the state as a class: send, record (empty box), edit, schedule.
  *   Its label ends with the key that sends, "(Enter)" or "(Ctrl+Enter)".
- * - .rich-editor-tooltips-host has the class is-suggestion while a list is open in which
- *   Enter picks an entry. .composer-wrapper has rich-input-expanded while the box is
+ * - .rich-editor-tooltips-host.is-suggestion holds a .composer-tooltip with entries while a
+ *   list is open in which Enter picks one. The class alone does not mean that: it also stays
+ *   after an emoji was typed, and then Enter sends. The picked or typed word is wrapped in a
+ *   span[data-decoration-id]. .composer-wrapper has rich-input-expanded while the box is
  *   enlarged. body has has-open-dialog while a dialog is open (from the source).
  * - Telegram sends the box on Enter also when the focus is outside of it, unless it is in
  *   another field or a dialog is open (from the source).
@@ -49,7 +51,7 @@ const NOT_TEXT = '.MessageMeta, .Reactions';
 const COMPOSER = '.Composer';
 const BOX = '#editable-message-text';
 const SEND_BUTTON = 'button.main-button';
-const SUGGESTIONS = '.rich-editor-tooltips-host.is-suggestion';
+const SUGGESTIONS = '.rich-editor-tooltips-host.is-suggestion .composer-tooltip > *';
 const ENLARGED = '.rich-input-expanded';
 const DIALOG_OPEN = 'has-open-dialog';
 /** What the editor adds for its own use; not part of the content. */
@@ -150,9 +152,13 @@ export class TelegramPage {
     return Boolean(this.composeArea()?.querySelector(ENLARGED));
   }
 
-  /** True when the button sends a new message, and does not save an edit or record a voice message. */
-  canSend(): boolean {
-    return this.#sendButton()?.classList.contains('send') ?? false;
+  /**
+   * False while the button saves an edit, schedules or forwards. Right after the first
+   * letters it can still be the one for voice messages, which stands for an empty box.
+   */
+  isNewMessage(): boolean {
+    const button = this.#sendButton();
+    return button !== null && (button.classList.contains('send') || button.classList.contains('record'));
   }
 
   /** False when Telegram is set to send with Ctrl+Enter. Only known while there is something to send. */
@@ -169,6 +175,7 @@ export class TelegramPage {
   async saveBox(): Promise<string | null> {
     const box = this.messageBox();
     if (!box) return null;
+    box.focus(); // The editor copies nothing without the focus.
     await selectAll(box);
     const data = new DataTransfer();
     this.#dispatch(box, new ClipboardEvent('copy', { clipboardData: data, bubbles: true, cancelable: true }));
@@ -197,7 +204,7 @@ export class TelegramPage {
   async send(): Promise<'sent' | 'asking' | 'failed'> {
     const box = this.messageBox();
     const button = this.#sendButton();
-    if (!box || !button || !this.canSend()) return 'failed';
+    if (!box || !button?.classList.contains('send')) return 'failed';
     this.#dispatch(button, new MouseEvent('click', { bubbles: true, cancelable: true }));
     const isSent = () => this.messageBox() === box && isEmpty(box);
     await until(() => isSent() || this.#isDialogOpen(), SEND_LIMIT_MS);
@@ -289,7 +296,7 @@ function contentOf(box: Element): BoxContent {
     if (element.nodeName === 'BR') return '\n';
     const alt = element.nodeName === 'IMG' && element.getAttribute('alt');
     if (alt) return alt;
-    if (!FORMATTING.has(element.nodeName)) isWhole = false;
+    if (!FORMATTING.has(element.nodeName) && !element.hasAttribute('data-decoration-id')) isWhole = false;
     return [...element.childNodes].map(inline).join('');
   };
 

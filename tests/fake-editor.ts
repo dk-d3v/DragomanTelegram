@@ -28,12 +28,14 @@ export class FakeEditor {
     });
     this.box.addEventListener('copy', (event) => {
       event.preventDefault();
-      if (this.#selected) (event as ClipboardEvent).clipboardData!.setData('text/html', this.box.innerHTML);
+      if (this.#selected && document.activeElement === this.box) (event as ClipboardEvent).clipboardData!.setData('text/html', this.box.innerHTML);
     });
     this.box.addEventListener('keydown', (event) => {
-      if (event.key === 'Backspace' && this.#selected) this.set('');
+      if (event.key === 'Backspace' && this.#selected && document.activeElement === this.box) this.set('');
     });
+    this.box.tabIndex = 0;
     document.addEventListener('keydown', this.#onKey, true);
+    this.box.parentElement!.addEventListener('keydown', this.#onKeyAtBox, true);
     this.button.addEventListener('click', () => this.#send());
   }
 
@@ -71,12 +73,21 @@ export class FakeEditor {
 
   readonly #onSelection = () => { this.#selected = getSelection()!.toString() !== ''; };
 
+  /** A list of suggestions takes Enter on the document, before the box. */
+  listTakesEnter = false;
+
   /** Telegram sends on Enter wherever the focus is, except in another field or a dialog. */
   readonly #onKey = (event: KeyboardEvent) => {
     if (event.key === 'Backspace') return;
     this.keys.push((event.ctrlKey ? 'Ctrl+' : '') + (event.shiftKey ? 'Shift+' : '') + event.key);
+    if (event.key === 'Enter' && this.listTakesEnter) return event.stopPropagation();
     const isElsewhere = (event.target as Element).matches('input, textarea') || document.body.classList.contains('has-open-dialog');
-    if (event.key === 'Enter' && !event.shiftKey && !isElsewhere) this.#send();
+    if (event.key === 'Enter' && !event.shiftKey && !isElsewhere && !this.box.contains(event.target as Node)) this.#send();
+  };
+
+  /** With the focus in the box, sending happens later, around the box. */
+  readonly #onKeyAtBox = (event: KeyboardEvent) => {
+    if (event.key === 'Enter' && !event.shiftKey) this.#send();
   };
 
   #send(): void {

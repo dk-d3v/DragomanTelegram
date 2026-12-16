@@ -23,6 +23,7 @@ describe('reading the box', () => {
     ['lines, empty lines and line breaks', '<p>bir</p><p></p><p>iki<br>üç</p>', 'bir\n\niki\nüç'],
     ['emoji images', '<p>Selam <img alt="👍" contenteditable="false">!</p>', 'Selam 👍!'],
     ['an emoji at the end of a line, after which the editor puts helpers of its own', '<p>ekte <img alt="👍" contenteditable="false"><img class="ProseMirror-separator" alt=""><br class="ProseMirror-trailingBreak"></p><p>son</p>', 'ekte 👍\nson'],
+    ['an emoji just typed, which the editor marks for suggestions', '<p>sağ ol <span data-decoration-id="id_1" data-decoration-content="" class="suggestion"><img alt="🙂" contenteditable="false"></span></p>', 'sağ ol 🙂'],
     ['formatted text and links', '<p>çok <strong>önemli</strong> <a href="https://a.b">https://a.b</a></p>', 'çok önemli https://a.b'],
     ['a numbered list, which typing "1. " makes', '<ol><li><div><span contenteditable="false" hidden=""></span><div><div><p>kargo</p></div></div></div></li><li><div><p>fatura</p></div></li></ol><p></p>', '1. kargo\n2. fatura'],
     ['a list that starts later', '<ol start="3"><li><p>kargo</p></li></ol><p></p>', '3. kargo'],
@@ -73,6 +74,12 @@ describe('replacing the box', () => {
     expect(await replaced).toBe(false);
   });
 
+  test('the box is saved also when the focus is outside of it', async () => {
+    editor.set('Merhaba');
+    document.getSelection()!.removeAllRanges(); editor.box.blur();
+    expect(await page.saveBox()).toContain('Merhaba');
+  });
+
   test('a saved box is put back with its formatting', async () => {
     const html = '<ol><li><p>çok <strong>önemli</strong></p></li></ol><p></p>';
     editor.setHtml(html);
@@ -90,9 +97,12 @@ describe('sending', () => {
     expect(await page.send()).toBe('sent');
     expect(editor.sent).toEqual(['Hello']);
   });
+  test.each([['send', true], ['record', true], ['edit', false], ['schedule', false], ['forward', false]])('in the state %s the box holds a new message: %s', (state, isNew) => {
+    editor.state = state; editor.set('Hello');
+    expect(page.isNewMessage()).toBe(isNew);
+  });
   test.each(['record', 'edit', 'schedule'])('never presses the button in the state %s', async (state) => {
     editor.state = state; editor.set('Hello');
-    expect(page.canSend()).toBe(false);
     expect(await page.send()).toBe('failed');
     expect(editor.sent).toEqual([]);
   });
@@ -109,8 +119,12 @@ describe('sending', () => {
 describe('what Enter means now', () => {
   test('a list of suggestions is open', () => {
     expect(page.isSuggesting()).toBe(false);
-    document.querySelector('.Composer')!.insertAdjacentHTML('beforeend', '<div class="rich-editor-tooltips-host is-suggestion"></div>');
+    document.querySelector('.Composer')!.insertAdjacentHTML('beforeend', '<div class="rich-editor-tooltips-host is-suggestion"><div><div><div class="composer-tooltip"><div class="EmojiButton"></div></div></div></div></div>');
     expect(page.isSuggesting()).toBe(true);
+  });
+  test('the mark for suggestions without a list, as after typing an emoji, means nothing', () => {
+    document.querySelector('.Composer')!.insertAdjacentHTML('beforeend', '<div class="rich-editor-tooltips-host is-suggestion"><div></div></div>');
+    expect(page.isSuggesting()).toBe(false);
   });
   test('the box is enlarged', () => {
     expect(page.isEnlarged()).toBe(false);

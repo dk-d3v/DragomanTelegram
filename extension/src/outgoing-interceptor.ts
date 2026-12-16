@@ -29,10 +29,15 @@ export class OutgoingInterceptor {
   /** True while the translation is written and sent, when it is too late to cancel. */
   #isSending = false;
   readonly #listeners: [string, (event: Event) => void][] = [
-    ['keydown', (event) => this.#onKey(event as KeyboardEvent)],
+    ['keydown', (event) => this.#onKey(event as KeyboardEvent, false)],
     ...['beforeinput', 'paste', 'cut', 'drop'].map((type): [string, (event: Event) => void] => [type, (event) => this.#guardBox(event)]),
     ...['pointerdown', 'mousedown', 'click'].map((type): [string, (event: Event) => void] => [type, (event) => this.#guardButtons(event)]),
   ];
+
+  /** On <html> a key comes after the document, where an open list takes it, and before the box, where Telegram sends. */
+  readonly #onKeyPastLists = (event: KeyboardEvent): void => {
+    if (event.key === 'Enter') this.#onKey(event, true);
+  };
 
   constructor(parts: Parts) {
     this.#parts = parts;
@@ -41,13 +46,15 @@ export class OutgoingInterceptor {
   /** Capturing on the window comes before every handler Telegram has on the page. */
   attach(): void {
     for (const [type, listener] of this.#listeners) this.#parts.window.addEventListener(type, listener, true);
+    this.#parts.window.document.documentElement.addEventListener('keydown', this.#onKeyPastLists, true);
   }
 
   detach(): void {
     for (const [type, listener] of this.#listeners) this.#parts.window.removeEventListener(type, listener, true);
+    this.#parts.window.document.documentElement.removeEventListener('keydown', this.#onKeyPastLists, true);
   }
 
-  #onKey(event: KeyboardEvent): void {
+  #onKey(event: KeyboardEvent, listsHadTheirTurn: boolean): void {
     const { page, view } = this.#parts;
     if (page.isOwnEvent(event)) return;
     if (this.#running) return this.#onKeyWhileLocked(event, this.#running);
@@ -55,7 +62,8 @@ export class OutgoingInterceptor {
     view.clear();
     // Ctrl+Enter sends the text as it is; Telegram does that by itself.
     if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
-    if (!this.#parts.isOn() || page.isSuggesting() || page.isEnlarged() || !page.canSend()) return;
+    if (!this.#parts.isOn() || page.isEnlarged() || !page.isNewMessage()) return;
+    if (!listsHadTheirTurn && page.isSuggesting()) return;
     const content = page.readBox();
     if (!content || !/\p{L}/u.test(content.text)) return;
     const isEnter = page.sendsWithEnter();

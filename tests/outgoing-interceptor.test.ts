@@ -62,6 +62,7 @@ test('Enter translates the text and sends the translation once', async () => {
 
 test('Enter with the focus outside the box is caught too, because Telegram would send the Turkish text', async () => {
   editor.set('Merhaba');
+  editor.box.blur();
   editor.press('Enter', {}, document.querySelector('#message-102')!);
   expect(editor.sent).toEqual([]);
   answer(ok('Hello')); await pause();
@@ -103,7 +104,6 @@ test('Shift+Enter, Ctrl+Enter, other keys and text composition stay with Telegra
 });
 
 test.each([
-  ['a suggestion list is open', () => document.querySelector('.Composer')!.insertAdjacentHTML('beforeend', '<div class="rich-editor-tooltips-host is-suggestion"></div>')],
   ['the box is enlarged', () => document.querySelector('.composer-wrapper')!.classList.add('rich-input-expanded')],
   ['a sent message is being edited', () => { editor.state = 'edit'; editor.set('Merhaba'); }],
   ['a message is being scheduled', () => { editor.state = 'schedule'; editor.set('Merhaba'); }],
@@ -114,6 +114,34 @@ test.each([
   editor.press('Enter');
   expect(editor.keys).toEqual(['Enter']);
   expect(requests).toEqual([]);
+});
+
+const openList = () => document.querySelector('.Composer')!.insertAdjacentHTML('beforeend',
+  '<div class="rich-editor-tooltips-host is-suggestion"><div><div><div class="composer-tooltip"><div class="EmojiButton"></div></div></div></div></div>');
+
+test('Enter that picks from an open list stays with Telegram', () => {
+  editor.set('selam :smil'); openList(); editor.listTakesEnter = true;
+  editor.press('Enter');
+  expect(editor.keys).toEqual(['Enter']);
+  expect(requests).toEqual([]);
+});
+
+test('Enter that the open list does not take is caught before Telegram sends the Turkish text', async () => {
+  editor.set('Merhaba'); openList();
+  editor.press('Enter');
+  expect(editor.sent).toEqual([]);
+  expect(requests.map((r) => r.text)).toEqual(['Merhaba']);
+  answer(ok('Hello')); await pause();
+  expect(editor.sent).toEqual(['Hello']);
+});
+
+test('Enter right after the first letters, when the button still offers a voice message, is caught', () => {
+  editor.set('Merhaba');
+  editor.button.className = 'Button record main-button';
+  editor.button.setAttribute('aria-label', 'Record voice message');
+  editor.press('Enter');
+  expect(editor.sent).toEqual([]);
+  expect(requests).toHaveLength(1);
 });
 
 test('when Telegram sends with Ctrl+Enter, nothing is caught and the owner is told', () => {
