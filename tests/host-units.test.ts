@@ -1,0 +1,101 @@
+import { describe, expect, test } from 'vitest';
+import { parseAnswer } from '../host/answer.ts';
+import { workerEnvironment } from '../host/environment.ts';
+import { encodeFrame, FrameDecoder } from '../host/framing.ts';
+import { requestMessage } from '../host/prompt.ts';
+import { parseRequest } from '../host/validate.ts';
+
+const valid = {
+  id: 'r-1', type: 'translate', priority: 'incoming', direction: 'toOwner', language: 'English',
+  prompt: '', model: 'haiku', context: [], items: [{ key: 'm1', text: 'Hello' }],
+};
+
+describe('framing', () => {
+  test('a frame is a little-endian byte length followed by UTF-8 JSON', () => {
+    const frame = encodeFrame({ t: 'ğ' });
+    expect(frame.readUInt32LE(0)).toBe(Buffer.byteLength('{"t":"ğ"}'));
+    expect(frame.subarray(4).toString('utf8')).toBe('{"t":"ğ"}');
+  });
+
+  test('decodes frames that arrive split and joined', () => {
+    const bytes = Buffer.concat([encodeFrame({ a: 'şehir' }), encodeFrame({ b: 2 })]);
+    for (const size of [1, 3, 7, bytes.length]) {
+      const decoder = new FrameDecoder();
+      const out: unknown[] = [];
+      for (let i = 0; i < bytes.length; i += size) out.push(...decoder.push(bytes.subarray(i, i + size)));
+      expect(out).toEqual([{ a: 'şehir' }, { b: 2 }]);
+    }
+  });
+
+  test('refuses a frame that announces an absurd length', () => {
+    const head = Buffer.alloc(4);
+    head.writeUInt32LE(0xffffffff);
+    expect(() => new FrameDecoder().push(head)).toThrow(/length/);
+  });
+});
+
+describe('request validation', () => {
+  test('accepts a translate and a status request', () => {
+    expect(parseRequest(valid)).toEqual(valid);
+    expect(parseRequest({ id: 's', type: 'status' })).toEqual({ id: 's', type: 'status' });
+  });
+
+  test('keeps the number that tells the members of a group apart', () => {
+    const request = { ...valid, context: [{ from: 'partner', speaker: 2, text: 'x' }, { from: 'owner', text: 'y' }] };
+    expect(parseRequest(request)).toEqual(request);
+    expect(JSON.parse(requestMessage(parseRequest(request) as Parameters<typeof requestMessage>[0])).context).toEqual(request.context);
+  });
+
+  test('accepts a cancel request and requires its target', () => {
+    expect(parseRequest({ id: 'c', type: 'cancel', targetId: 'r-1' })).toEqual({ id: 'c', type: 'cancel', targetId: 'r-1' });
+    expect(() => parseRequest({ id: 'c', type: 'cancel' })).toThrow();
+  });
+
+  test.each([
+    ['no items', { items: [] }],
+    ['more than 10 items', { items: Array.from({ length: 11 }, (_, i) => ({ key: `${i}`, text: 'x' })) }],
+    ['duplicate keys', { items: [{ key: 'a', text: 'x' }, { key: 'a', text: 'y' }] }],
+    ['blank text', { items: [{ key: 'a', text: '  ' }] }],
+    ['unknown direction', { direction: 'sideways' }],
+    ['unknown priority', { priority: 'urgent' }],
+    ['a model that looks like an option', { model: '--dangerously-skip-permissions' }],
+    ['bad context', { context: [{ from: 'stranger', text: 'x' }] }],
+    ...[0, 1.5, 'Ali'].map((speaker): [string, object] => [`speaker ${speaker}`, { context: [{ from: 'partner', speaker, text: 'x' }] }]),
+    ['missing language', { language: '' }],
+  ])('rejects %s', (_name, change) => {
+    expect(() => parseRequest({ ...valid, ...change })).toThrow();
+  });
+});
+
+describe('answer check', () => {
+  const items = [{ key: 'a', text: '1' }, { key: 'b', text: '2' }];
+  test('returns the items in request order', () => {
+    expect(parseAnswer('{"items":[{"key":"b","text":"iki"},{"key":"a","text":"bir"}]}', items))
+      .toEqual([{ key: 'a', text: 'bir' }, { key: 'b', text: 'iki' }]);
+  });
+  test('accepts an answer wrapped in a code fence', () => {
+    expect(parseAnswer('```json\n{"items":[{"key":"a","text":"bir"}]}\n```', [items[0]!])).toEqual([{ key: 'a', text: 'bir' }]);
+  });
+  test.each([
+    ['prose', 'Here you go'],
+    ['a missing key', '{"items":[{"key":"a","text":"bir"}]}'],
+    ['an extra key', '{"items":[{"key":"a","text":"1"},{"key":"b","text":"2"},{"key":"c","text":"3"}]}'],
+    ['a repeated key', '{"items":[{"key":"a","text":"1"},{"key":"a","text":"2"}]}'],
+    ['empty text', '{"items":[{"key":"a","text":""},{"key":"b","text":"2"}]}'],
+    ['null', 'null'],
+  ])('rejects %s', (_name, text) => {
+    expect(parseAnswer(text, items)).toBeNull();
+  });
+});
+
+test('every request names the language to translate into', () => {
+  const request = parseRequest({ ...valid, language: 'İngilizce', prompt: 'Nazik yaz.' }) as Parameters<typeof requestMessage>[0];
+  expect(JSON.parse(requestMessage(request))).toMatchObject({ from: 'İngilizce', translateInto: 'Türkçe', guidance: 'Nazik yaz.' });
+  expect(JSON.parse(requestMessage({ ...request, direction: 'toPartner' }))).toMatchObject({ from: 'Türkçe', translateInto: 'İngilizce' });
+});
+
+test('the worker does not inherit API billing or Claude session variables', () => {
+  expect(workerEnvironment({
+    PATH: 'p', ANTHROPIC_API_KEY: 'k', ANTHROPIC_BASE_URL: 'u', CLAUDECODE: '1', CLAUDE_CODE_SIMPLE: '1', CLAUDE_CONFIG_DIR: 'c',
+  })).toEqual({ PATH: 'p', CLAUDE_CONFIG_DIR: 'c' });
+});

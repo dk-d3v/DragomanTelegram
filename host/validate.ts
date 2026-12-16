@@ -1,0 +1,46 @@
+import { MAX_ITEMS, type HostRequest } from '../shared/protocol.ts';
+
+type Fields = Record<string, unknown>;
+const isObject = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isFilled = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
+
+function check(condition: boolean, message: string): asserts condition {
+  if (!condition) throw new Error(message);
+}
+
+export function parseRequest(value: unknown): HostRequest {
+  check(isObject(value), 'request is not an object');
+  check(isFilled(value.id), 'id is missing');
+  if (value.type === 'status') return { id: value.id, type: 'status' };
+  if (value.type === 'cancel') {
+    check(isFilled(value.targetId), 'targetId is missing');
+    return { id: value.id, type: 'cancel', targetId: value.targetId };
+  }
+  check(value.type === 'translate', 'unknown request type');
+
+  const { priority, direction, language, prompt, model, context, items } = value;
+  check(priority === 'outgoing' || priority === 'incoming', 'unknown priority');
+  check(direction === 'toPartner' || direction === 'toOwner', 'unknown direction');
+  check(isFilled(language), 'language is missing');
+  check(typeof prompt === 'string', 'prompt is not text');
+  // The model becomes a command line argument, so it must not read as an option.
+  check(typeof model === 'string' && /^[a-z0-9][a-z0-9.\-[\]]*$/i.test(model), 'invalid model');
+  check(Array.isArray(context), 'context is not a list');
+  check(Array.isArray(items) && items.length >= 1 && items.length <= MAX_ITEMS, `items must hold 1 to ${MAX_ITEMS} entries`);
+
+  return {
+    id: value.id, type: 'translate', priority, direction, language, prompt, model,
+    context: context.map((entry: unknown) => {
+      check(isObject(entry) && (entry.from === 'partner' || entry.from === 'owner') && typeof entry.text === 'string', 'invalid context entry');
+      const { from, text, speaker } = entry;
+      if (speaker === undefined) return { from, text };
+      check(typeof speaker === 'number' && Number.isInteger(speaker) && speaker >= 1, 'invalid speaker');
+      return { from, speaker, text };
+    }),
+    items: items.map((entry: unknown, index) => {
+      check(isObject(entry) && isFilled(entry.key) && isFilled(entry.text), 'invalid item');
+      check(items.findIndex((other) => isObject(other) && other.key === entry.key) === index, 'duplicate item key');
+      return { key: entry.key, text: entry.text };
+    }),
+  };
+}

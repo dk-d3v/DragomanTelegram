@@ -7,15 +7,16 @@ text in the message box into the chat's language and sends it. Translation is
 done by the Claude Code command-line program (`claude`) on the owner's
 computer, reached through Chrome Native Messaging and a small Node.js program.
 
-**Status (2026-12-16):** design only. No code has been written. The owner
-approved the design and the plan; `CLAUDE.md` holds the working instructions
-for the coding agent that builds it.
+**Status (2026-12-16):** phase 1 of the plan is in progress. The native host
+works; the part that reads the Telegram page is not written yet. `CLAUDE.md`
+holds the working instructions for the coding agent that builds it.
 
 This is the Telegram version of Tarayıcı Translate, the owner's extension for
 WhatsApp Web, in `C:\Users\admin\tarayicitranslate`. The two are separate
-projects with separate extensions, settings and local programs. This one will
-start from a copy of that project's code; the commit the copy is taken from
-will be recorded here when phase 1 begins.
+projects with separate extensions, settings and local programs. This one
+started from a copy of that project's code at commit
+`403b90de5cbcde156279b41952d9c3e0dadba26a` (branch `phase-5-hardening`,
+2026-12-16).
 
 The extension works in Telegram Web A (`web.telegram.org/a/`) only, not in the
 second web client at `web.telegram.org/k/`.
@@ -42,5 +43,11 @@ Decision records:
 | [0008](docs/adr/0008-browser-storage.md) | Settings, chat languages and the translation cache live in `chrome.storage.local` |
 | [0009](docs/adr/0009-development-browser-tool.md) | The coding agent inspects and checks the product with the Chrome DevTools tool |
 | [0010](docs/adr/0010-separate-project.md) | A separate project that starts from a copy of Tarayıcı Translate |
+
+## Development
+
+`npm ci` installs the development packages, `npm test` runs the unit tests and
+`npm run build` writes `dist/extension` and `dist/host`. After the first build,
+`scripts/install.ps1` registers the native host for Chrome.
 
 Installation, use and troubleshooting are written in phase 5 of the plan.

@@ -1,0 +1,82 @@
+/** Messages exchanged by the extension and the native host (system design, section 3). */
+
+export const HOST_NAME = 'com.telegramtranslate.host';
+export const HOST_VERSION = '1.0.0';
+export const MAX_ITEMS = 10;
+
+export type Direction = 'toPartner' | 'toOwner';
+export type Priority = 'outgoing' | 'incoming';
+
+export interface ContextMessage {
+  from: 'partner' | 'owner';
+  /** Tells the partners apart when the messages come from several, as in a group. Counted from 1. */
+  speaker?: number;
+  text: string;
+}
+
+export interface TranslationItem {
+  key: string;
+  text: string;
+}
+
+export interface TranslateRequest {
+  id: string;
+  type: 'translate';
+  priority: Priority;
+  direction: Direction;
+  language: string;
+  prompt: string;
+  model: string;
+  context: ContextMessage[];
+  items: TranslationItem[];
+}
+
+export interface StatusRequest {
+  id: string;
+  type: 'status';
+}
+
+/** Ends a running or waiting translation; that request is answered with CANCELLED. */
+export interface CancelRequest {
+  id: string;
+  type: 'cancel';
+  targetId: string;
+}
+
+export type HostRequest = TranslateRequest | StatusRequest | CancelRequest;
+
+export type ErrorCode =
+  | 'HOST_UNREACHABLE'
+  | 'CLAUDE_NOT_FOUND'
+  | 'NOT_LOGGED_IN'
+  | 'USAGE_LIMIT'
+  | 'TIMEOUT'
+  | 'BAD_OUTPUT'
+  | 'WORKER_CRASHED'
+  | 'CANCELLED'
+  | 'BAD_REQUEST';
+
+export interface ResultResponse {
+  id: string;
+  type: 'result';
+  ms: number;
+  items: TranslationItem[];
+}
+
+export interface ErrorResponse {
+  id: string;
+  type: 'error';
+  code: ErrorCode;
+  message: string;
+}
+
+export interface StatusResponse {
+  id: string;
+  type: 'status';
+  hostVersion: string;
+  claudeVersion: string | null;
+  loggedIn: boolean;
+  workers: number;
+}
+
+export type HostResponse = ResultResponse | ErrorResponse | StatusResponse;

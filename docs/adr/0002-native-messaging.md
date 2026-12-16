@@ -86,6 +86,6 @@ small program that has no dependencies and changes rarely.
 
 ## Action items
 
-1. [ ] Generate a new extension key pair and put the public key in `manifest.json` (phase 1).
+1. [x] Generate a new extension key pair and put the public key in `manifest.json` (phase 1).
 2. [ ] Write `install.ps1` for the host name `com.telegramtranslate.host` (phase 1).
 3. [ ] Write `uninstall.ps1` and add checks for Node.js, `claude` and a valid login to `install.ps1` (phase 5).

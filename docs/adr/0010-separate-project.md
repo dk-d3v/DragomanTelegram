@@ -94,6 +94,6 @@ at this size.
 
 ## Action items
 
-1. [ ] Record the commit of Tarayıcı Translate that the copy was taken from in the README (phase 1).
-2. [ ] Rename the product, the native host and the extension key in the copied files (phase 1).
+1. [x] Record the commit of Tarayıcı Translate that the copy was taken from in the README (phase 1).
+2. [x] Rename the product, the native host and the extension key in the copied files (phase 1).
 3. [ ] Review each copied module for WhatsApp assumptions when the phase that uses it starts (phases 1 to 4).

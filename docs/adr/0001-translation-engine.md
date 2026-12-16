@@ -96,5 +96,5 @@ gives up quality, which is the point of the product.
 
 ## Action items
 
-1. [ ] Before phase 1, open the Help Center page named in the system design (answer to Q3) and confirm it still says that `claude -p` draws from the plan's normal limits.
+1. [x] (2026-12-16, still true) Before phase 1, open the Help Center page named in the system design (answer to Q3) and confirm it still says that `claude -p` draws from the plan's normal limits.
 2. [ ] Compare Haiku and Sonnet on real chat text in phase 3 and set the default (Q4). If Tarayıcı Translate has settled this by then, take its result.
