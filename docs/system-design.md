@@ -430,6 +430,11 @@ the message does not go out, the saved copy is pasted back. A list is
 translated as lines that start with its numbers or dashes. A box that holds
 something the text would leave out (a mention, a table) is not translated.
 
+The whole flow ran on the live page the same day with the send button blocked:
+1.03 seconds after Enter the translation stood in the box and the button was
+pressed; as nothing was sent, the Turkish text was back two seconds later with
+the reason above the box.
+
 When Telegram answers the send button with a confirmation dialog, the
 translation stays in the box, because a yes would otherwise send the Turkish
 text.
