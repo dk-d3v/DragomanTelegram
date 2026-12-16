@@ -451,6 +451,21 @@ caught on the root element (`html`): an open list takes the key on `document`,
 before that point, and the box sends after it. The rule behind this: when the
 extension is unsure, Enter must not reach Telegram.
 
+The review of this phase found more such ways in Telegram's source, and they are
+closed: a dialog that does not handle Enter itself ("Open link?" is one), for
+which Enter now only presses the dialog's own button; the answer of a bot being
+written, when Enter would send although the button says stop; and Enter with Alt
+or the Windows key. Only Shift+Enter and Ctrl+Enter are left to Telegram, and
+only the known states of the button (edit, schedule, forward) count as another
+use of Enter. The dialogs and the bot were not tried on the live page.
+
+All chats share one box element. After every wait the extension therefore checks
+that the chat and the text are still the same before it changes the box. A
+message counts as sent when the box is empty or a new message of the owner is in
+the list, because Telegram can empty the box late. In a hidden tab neither may be
+visible in time; then the owner is told to look, and the Turkish text is not put
+back, because a second Enter would send the message twice.
+
 When Telegram answers the send button with a confirmation dialog, the
 translation stays in the box, because a yes would otherwise send the Turkish
 text.
@@ -467,7 +482,7 @@ neither the box nor `document` received Enter or Ctrl+Enter after that.
 
 The handler on `document` sends the box also when the focus is outside of it,
 for example after a click on the chat, unless the focus is in another field or
-a dialog is open (from the source). The extension therefore treats Enter there
+a dialog of the older kind is open (from the source). The extension therefore treats Enter there
 like Enter in the box. A click on the send button is left alone and sends the
 text as it is.
 
