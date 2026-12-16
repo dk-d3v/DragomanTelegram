@@ -5,6 +5,7 @@ import type { HostResponse, TranslationItem } from '../shared/protocol.ts';
 interface Row { id: string; author?: 'partner' | 'owner'; text?: string | null }
 
 let chat: string | null;
+let view: string;
 let rows: Row[] | null;
 let drawn: { chat: string | null; id: string; state: MessageState; retry: () => void }[];
 let sent: TranslationItem[][];
@@ -17,12 +18,12 @@ const texts = () => sent.map((items) => items.map(({ text }) => text));
 const last = (id: string) => drawn.findLast((entry) => entry.chat === chat && entry.id === id)?.state;
 const passTime = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
-/** Opens a chat and waits until it counts as loaded. */
-async function open(id: string, content: Row[]): Promise<void> {
-  chat = id; rows = content;
+async function open(id: string, content: Row[], topic = ''): Promise<void> {
+  chat = id; view = id + topic; rows = content;
   translator.scan();
-  await passTime(1100);
+  await passTime(200);
 }
+const range = (from: number, to: number): Row[] => Array.from({ length: to - from + 1 }, (_, i) => ({ id: `${from + i}` }));
 async function show(...content: Row[]): Promise<void> {
   rows = content;
   translator.scan();
@@ -31,17 +32,17 @@ async function show(...content: Row[]): Promise<void> {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  chat = null; rows = []; drawn = []; sent = []; answer = translated;
+  chat = null; view = ''; rows = []; drawn = []; sent = []; answer = translated;
   const page = {
-    openChat: () => (chat === null ? null : { id: chat }),
+    openChat: () => (chat === null ? null : { id: chat, view }),
     messageIds: () => rows?.map(({ id }) => id) ?? null,
     readMessage: (id: string) => {
       const row = rows?.find((entry) => entry.id === id);
       return row ? { author: row.author ?? 'partner' as const, text: row.text === undefined ? `text ${id}` : row.text } : null;
     },
   };
-  const view = { draw: (id: string, state: MessageState, retry: () => void) => { drawn.push({ chat, id, state, retry }); } };
-  translator = new IncomingTranslator(page, view, async (items) => { sent.push(items); return answer(items); });
+  const messageView = { draw: (id: string, state: MessageState, retry: () => void) => { drawn.push({ chat, id, state, retry }); } };
+  translator = new IncomingTranslator(page, messageView, async (items) => { sent.push(items); return answer(items); });
 });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -58,17 +59,45 @@ test('messages that were there when the chat was opened are left alone', async (
   expect(sent).toEqual([]);
 });
 
-test('messages that Telegram loads in steps while the chat opens are not new', async () => {
-  chat = '7'; rows = [{ id: '1' }];
+test('a message that arrives right after the chat was opened is translated', async () => {
+  chat = '7'; view = '7'; rows = [{ id: '1' }];
   translator.scan();
-  await passTime(900);
-  rows = [{ id: '1' }, { id: '2' }];
-  translator.scan();
-  await passTime(900);
-  rows = [{ id: '1' }, { id: '2' }, { id: '3' }];
-  translator.scan();
-  await passTime(1100);
+  for (const id of [2, 3, 4]) {
+    await passTime(600);
+    rows = range(1, id);
+    translator.scan();
+  }
+  await passTime(200);
+  expect(texts().flat()).toEqual(['text 2', 'text 3', 'text 4']);
+});
+
+test('scrolling down through unread messages brings history, not new messages', async () => {
+  await open('7', range(1000, 1060));
+  await show(...range(1030, 1090));
   expect(sent).toEqual([]);
+});
+
+test('a jump down to the newest messages brings history, and the next message is new again', async () => {
+  await open('7', range(1000, 1060));
+  await show(...range(1940, 2000));
+  expect(sent).toEqual([]);
+  await show(...range(1940, 2001));
+  expect(texts()).toEqual([['text 2001']]);
+});
+
+test('another topic of the same group starts afresh', async () => {
+  await open('-9', [{ id: '500' }], '_10');
+  await open('-9', [{ id: '901' }, { id: '902' }], '_20');
+  expect(sent).toEqual([]);
+  await show({ id: '901' }, { id: '902' }, { id: '903' });
+  expect(texts()).toEqual([['text 903']]);
+});
+
+test('requests carry no chat or message id', async () => {
+  await open('7', [{ id: '1' }]);
+  await show({ id: '1' }, { id: '2' }, { id: '3' });
+  expect(sent).toEqual([[{ key: '1', text: 'text 2' }, { key: '2', text: 'text 3' }]]);
+  expect(last('3')).toEqual({ status: 'done', text: 'TR text 3' });
 });
 
 test('older messages that scroll in from above are not new', async () => {
@@ -107,10 +136,14 @@ test('the temporary id of a message being sent does not hide the answer to it', 
   expect(texts()).toEqual([['Reply']]);
 });
 
-test('messages that arrive together travel in one request, at most ten each', async () => {
+test('messages that arrive together travel in requests of at most ten, the newest first', async () => {
   await open('7', [{ id: '1' }]);
-  await show({ id: '1' }, ...Array.from({ length: 12 }, (_, i) => ({ id: `${i + 2}` })));
-  expect(sent.map((items) => items.length)).toEqual([10, 2]);
+  rows = range(1, 7);
+  translator.scan();
+  await show(...range(1, 13));
+  expect(sent.map((items) => items.map(({ text }) => text))).toEqual([
+    range(4, 13).map(({ id }) => `text ${id}`), ['text 2', 'text 3'],
+  ]);
 });
 
 test('a translation equal to the message is not repeated under it', async () => {
@@ -157,11 +190,10 @@ test('a translation that arrives after the chat was changed is not drawn on the 
 });
 
 test('a chat that Telegram is still loading has no new messages, however long it takes', async () => {
-  chat = '7'; rows = null;
+  chat = '7'; view = '7'; rows = null;
   translator.scan();
   await passTime(5000);
   await show({ id: '1' }, { id: '2' });
-  await passTime(1100);
   expect(sent).toEqual([]);
   await show({ id: '1' }, { id: '2' }, { id: '3', text: 'Hello' });
   expect(texts()).toEqual([['Hello']]);

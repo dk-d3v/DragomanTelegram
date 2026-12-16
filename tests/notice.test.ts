@@ -18,7 +18,7 @@ test.each([
   ['#1000001', '1000001'], ['#-1000002', '-1000002'], ['#-1000002_15', '-1000002'], ['#1000001_pinned', '1000001'],
 ])('the address %s belongs to chat %s', (hash, id) => {
   load(hash);
-  expect(page.openChat()).toEqual({ id });
+  expect(page.openChat()).toEqual({ id, view: hash.slice(1) });
 });
 
 test.each(['', '#', '#settings', '#@name'])('the address "%s" names no chat', (hash) => {

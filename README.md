@@ -7,9 +7,9 @@ text in the message box into the chat's language and sends it. Translation is
 done by the Claude Code command-line program (`claude`) on the owner's
 computer, reached through Chrome Native Messaging and a small Node.js program.
 
-**Status (2026-12-16):** phase 1 of the plan is in progress. The native host
-works; the part that reads the Telegram page is not written yet. `CLAUDE.md`
-holds the working instructions for the coding agent that builds it.
+**Status (2026-12-17):** phase 1 of the plan is built and its checks are nearly
+done: while a chat is open, each new message of a partner is translated from
+English into Turkish, in every chat, with nothing stored. `CLAUDE.md` holds the working instructions for the coding agent that builds it.
 
 This is the Telegram version of Tarayıcı Translate, the owner's extension for
 WhatsApp Web, in `C:\Users\admin\tarayicitranslate`. The two are separate

@@ -38,6 +38,28 @@ describe('reading messages', () => {
     expect(page.messageIds()).toBeNull();
   });
 
+  // The keys follow Telegram's source; a group with topics was not seen on the page.
+  test.each([['#1000001_20', '1000001_20_thread'], ['#1000001', '1000001_-1_thread']])('the address %s reads the list %s', (hash, key) => {
+    load(hash);
+    const list = query('.MessageList');
+    list.dataset.listKey = '1000001_10_thread';
+    expect(page.messageIds()).toBeNull();
+    list.dataset.listKey = key;
+    expect(page.messageIds()).toHaveLength(4);
+  });
+
+  test.each(['pinned', 'scheduled', '20_scheduled'])('the view of %s messages is left alone', (view) => {
+    load(`#1000001_${view}`);
+    query('.MessageList').dataset.listKey = `1000001_${view.includes('_') ? view : `-1_${view}`}`;
+    expect(page.messageIds()).toBeNull();
+    expect(page.bubbleContent('102')).toBeNull();
+  });
+
+  test('a list without any content yet counts as loading', () => {
+    query('.messages-container').remove();
+    expect(page.messageIds()).toBeNull();
+  });
+
   test('a message of the owner', () => {
     query('#message-103').classList.add('own');
     expect(page.readMessage('103')!.author).toBe('owner');

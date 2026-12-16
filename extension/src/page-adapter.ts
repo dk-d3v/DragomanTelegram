@@ -8,7 +8,8 @@
  * - .messages-layout is the open chat. It is absent when no chat is open.
  * - .MiddleHeader floats over the messages. .MiddleHeaderPanesIsland under it holds
  *   the pinned message and similar panes, and has no height when there are none.
- * - .MessageList names its chat in data-list-key, "<chat id>_<thread>_<type>". Its slide
+ * - .MessageList names its chat in data-list-key, "<chat id>_<thread>_<type>", with the
+ *   thread -1 outside of topics. Its slide
  *   holds .messages-container, or .Loading until the messages are there.
  * - .message-list-item[data-message-id] is a message (class Message) or a service
  *   message (class ActionMessage). The marker .bottom-marker repeats the id.
@@ -23,6 +24,7 @@
  * - The live page has no data-testid attributes, although the source has them.
  */
 const CHAT = '.messages-layout';
+const CONTENT_OF_LIST = ':scope > .Transition_slide > *';
 const LOADING = ':scope > .Transition_slide > .Loading';
 const MESSAGE = '.message-list-item';
 const CONTENT = '.content-inner';
@@ -31,6 +33,8 @@ const NOT_TEXT = '.MessageMeta, .Reactions';
 
 export interface OpenChat {
   id: string;
+  /** What is open of the chat: all of it, a topic, or a special view such as the pinned messages. */
+  view: string;
 }
 
 export interface ChatMessage {
@@ -47,14 +51,14 @@ export class TelegramPage {
   }
 
   openChat(): OpenChat | null {
-    const id = /^#(-?\d+)(?:_|$)/.exec(this.#document.location.hash)?.[1];
-    return id && this.#chat() ? { id } : null;
+    const [, view, id] = /^#((-?\d+)(?:_.*)?)$/.exec(this.#document.location.hash) ?? [];
+    return view && id && this.#chat() ? { id, view } : null;
   }
 
-  /** The ids in the open chat, oldest first. Null while Telegram is still loading them. */
+  /** The ids in the open view, oldest first. Null while Telegram is still loading them. */
   messageIds(): string[] | null {
     const list = this.#list();
-    if (!list || list.querySelector(LOADING)) return null;
+    if (!list?.querySelector(CONTENT_OF_LIST) || list.querySelector(LOADING)) return null;
     return [...list.querySelectorAll(`${MESSAGE}[data-message-id]`)].map((message) => message.getAttribute('data-message-id')!);
   }
 
@@ -82,10 +86,13 @@ export class TelegramPage {
     return this.#document.querySelector(CHAT);
   }
 
-  /** While Telegram changes chats, the list of the chat before can still be there. */
+  /**
+   * The list that belongs to the address; while Telegram changes chats, the one before can
+   * still be there. Null in the views of pinned and scheduled messages, which have another type.
+   */
   #list(): Element | null {
-    const id = this.openChat()?.id;
-    return (id && this.#chat()!.querySelector(`.MessageList[data-list-key^="${id}_"]`)) || null;
+    const [, chat, thread = '-1'] = /^(-?\d+)(?:_(-?\d+))?$/.exec(this.openChat()?.view ?? '') ?? [];
+    return (chat && this.#chat()!.querySelector(`.MessageList[data-list-key="${chat}_${thread}_thread"]`)) || null;
   }
 
   #message(id: string): Element | null {
