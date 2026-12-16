@@ -43,6 +43,11 @@ library), not a plain editable element. Text written straight into its elements
 is not taken up by the editor; both editors read `text/plain` and `text/html`
 from a paste event.
 
+Correction from the live page, 2026-12-16: the served page of Web A has no
+`data-testid` attributes. The sturdier markers are the ids
+(`#editable-message-text`), `data-message-id` and `data-list-key`. The chat id
+in the address is a number for a chat with a user name, as the source says.
+
 ## Decision
 
 The extension works as a content script on the visible page of **Web A**. It

@@ -357,6 +357,16 @@ What follows was read in the source of Web A on 2026-12-16 (repository
 `Ajaxy/telegram-tt`, commit `37a8b9b`, version 13.0.6). It was not observed on
 a live page; phase 1 records the live page and corrects this section (Q1).
 
+Seen on the live page on 2026-12-16, in a private chat without text messages:
+the chat id in the address is the number although the chat has a user name; the
+message list names its chat in `data-list-key` (`<chat id>_-1_thread`); service
+messages (`div.ActionMessage`) carry `data-message-id` too; the message box is
+`#editable-message-text` and the send button `button.main-button` with the class
+`record` while the box is empty. The page has none of the `data-testid`
+attributes of the source, so nothing may rest on them. Writing an id to the
+address does not open a chat. The elements of a text message are still to be
+recorded.
+
 - **Chat id:** the part of the page address after `#`. It is `#<chat id>` or, in a topic or a comment thread, `#<chat id>_<thread id>`; the views of pinned and scheduled messages add `_pinned` or `_scheduled`. The chat id is always a number: positive for a person, negative for a group or channel, and the owner's own id for Saved Messages. The extension uses the number before the first `_`. A renamed contact or group keeps its chat language, which the sister project could not offer.
 - **Message id:** the `data-message-id` attribute of a message element (`div.Message`, also marked `data-testid="message"`). A message that is still being sent has a temporary id that is not a whole number; when Telegram's server confirms it, the same element gets the final id. The extension stores nothing under a temporary id.
 - **Author:** the owner's messages carry the class `own`. Every other message is a partner's. The sister project's guessing from sender names is not needed.

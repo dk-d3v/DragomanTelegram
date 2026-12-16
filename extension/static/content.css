@@ -1,1 +1,58 @@
-/* Styles of the elements added to the Telegram page. */
+/* Colours and sizes come from the variables of Telegram Web A, so both of its themes apply. */
+
+/* The header and the panes under it float over the messages; the notice floats below them. */
+.MiddleHeaderPanesIsland {
+  anchor-name: --tt-panes;
+}
+
+.tt-notice {
+  position: absolute;
+  position-anchor: --tt-panes;
+  top: calc(anchor(bottom, 72px) + 8px);
+  left: anchor(left, 16px);
+  right: anchor(right, 16px);
+  z-index: var(--z-middle-header-panes, 10);
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: calc(100% - 32px);
+  margin-inline: auto;
+  padding: 8px 16px;
+  border-radius: var(--border-radius-default, 1rem);
+  box-shadow: 0 4px 20px -4px rgb(0 0 0 / 16%), 0 0 0 1px rgb(0 0 0 / 3%);
+  background: var(--color-background, Canvas);
+  color: var(--color-text, CanvasText);
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+/* Without an open chat, and in Web K. */
+body > .tt-notice {
+  position: fixed;
+  z-index: 10000;
+  inset: 16px 16px auto;
+}
+
+.tt-action {
+  min-height: 24px;
+  margin: 0;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.tt-action:hover {
+  text-decoration-thickness: 2px;
+}
+
+.tt-action:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}
