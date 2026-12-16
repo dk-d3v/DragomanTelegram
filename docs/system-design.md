@@ -364,8 +364,17 @@ messages (`div.ActionMessage`) carry `data-message-id` too; the message box is
 `#editable-message-text` and the send button `button.main-button` with the class
 `record` while the box is empty. The page has none of the `data-testid`
 attributes of the source, so nothing may rest on them. Writing an id to the
-address does not open a chat. The elements of a text message are still to be
-recorded.
+address does not open a chat.
+
+Seen in the same chat with four plain messages of the partner: a message is
+`div.Message.message-list-item` with `data-message-id`, and a marker inside it
+(`.bottom-marker`) repeats the id; the first and last message of one sender's
+run have the classes `first-in-group` and `last-in-group`; the text is
+`.text-content` inside `.content-inner`, with the time in `.MessageMeta` at its
+end. A translation is appended to `.content-inner`, and the bubble grows with
+it. While a chat is loading, the list holds `.Loading` in place of the messages
+(from the source). Not seen yet: a message of the owner, a reply, an emoji and
+an edited message.
 
 - **Chat id:** the part of the page address after `#`. It is `#<chat id>` or, in a topic or a comment thread, `#<chat id>_<thread id>`; the views of pinned and scheduled messages add `_pinned` or `_scheduled`. The chat id is always a number: positive for a person, negative for a group or channel, and the owner's own id for Saved Messages. The extension uses the number before the first `_`. A renamed contact or group keeps its chat language, which the sister project could not offer.
 - **Message id:** the `data-message-id` attribute of a message element (`div.Message`, also marked `data-testid="message"`). A message that is still being sent has a temporary id that is not a whole number; when Telegram's server confirms it, the same element gets the final id. The extension stores nothing under a temporary id.
