@@ -1,3 +1,4 @@
+import { keepButtonKeys } from './action-button.ts';
 import { IncomingTranslator } from './incoming-translator.ts';
 import { MessageView } from './message-view.ts';
 import { showNotice, type Notice } from './notice.ts';
@@ -11,6 +12,7 @@ const LANGUAGE = { language: 'English', prompt: '', model: 'haiku' };
 const page = new TelegramPage(document);
 const reload = { text: 'Sayfayı yenile', run: () => location.reload() };
 
+keepButtonKeys(window);
 if (location.pathname.startsWith('/a/')) start();
 else if (location.pathname.startsWith('/k/')) {
   showNotice(page, {

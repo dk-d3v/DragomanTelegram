@@ -17,8 +17,9 @@
  * - An emoji is an <img> with the character in alt. A quoted message stands in
  *   .message-subheader, outside .text-content. An edited message has the class was-edited.
  * - The owner's messages have the class own. While one is being sent its id has a fraction.
- * - Read in the source at commit 37a8b9b and not yet seen on the page: .Reactions can
- *   stand at the end of .text-content.
+ * - .Reactions can stand at the end of .text-content, before the time.
+ * - In a group, .sender-group-container holds a run of messages of one sender and the
+ *   sender's .Avatar[data-peer-id].
  * - The live page has no data-testid attributes, although the source has them.
  */
 const CHAT = '.messages-layout';

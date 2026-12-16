@@ -386,6 +386,15 @@ back after 70 ms (Q10). Until phase 4 an edited message keeps the translation
 of its first wording.
 The notice on Web K was seen on the live page the same day.
 
+In a group the chat id in the address is a negative number. Each run of messages
+of one sender is wrapped in `.sender-group-container`, which holds the sender's
+`.Avatar[data-peer-id]`; messages can therefore be told apart by sender for the
+`speaker` numbers of phase 4. `.text-content` can end with `.Reactions`.
+
+Web A takes Enter in a capturing handler that also acts when the focus is on a
+button outside the message box. The extension holds back Enter and Space for its
+own buttons on `window`, which comes first; this was seen to work.
+
 - **Chat id:** the part of the page address after `#`. It is `#<chat id>` or, in a topic or a comment thread, `#<chat id>_<thread id>`; the views of pinned and scheduled messages add `_pinned` or `_scheduled`. The chat id is always a number: positive for a person, negative for a group or channel, and the owner's own id for Saved Messages. The extension uses the number before the first `_`. A renamed contact or group keeps its chat language, which the sister project could not offer.
 - **Message id:** the `data-message-id` attribute of a message element (`div.Message`, also marked `data-testid="message"`). A message that is still being sent has a temporary id that is not a whole number; when Telegram's server confirms it, the same element gets the final id. The extension stores nothing under a temporary id.
 - **Author:** the owner's messages carry the class `own`. Every other message is a partner's. The sister project's guessing from sender names is not needed.
