@@ -170,6 +170,6 @@ Web A has to be given up.
 ## Action items
 
 1. [x] Choose the web client (Q0). Web A, by the architect on the owner's instruction, 2026-12-16.
-2. [ ] With the Chrome DevTools tool, in the test chat of the development profile ([ADR-0009](0009-development-browser-tool.md)), record the elements for the chat header, messages, message ids, message box and send button, and compare them with the table above (phase 1).
-3. [ ] Save anonymised page fragments as test fixtures (phase 1).
+2. [x] With the Chrome DevTools tool, in the test chat of the development profile ([ADR-0009](0009-development-browser-tool.md)), record the elements for the chat header, messages, message ids, message box and send button, and compare them with the table above (phase 1).
+3. [x] Save anonymised page fragments as test fixtures (phase 1).
 4. [ ] Show on the live page that a key handler on the window receives Enter before Web A's own handlers (first step of phase 2).

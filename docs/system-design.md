@@ -391,6 +391,12 @@ of one sender is wrapped in `.sender-group-container`, which holds the sender's
 `.Avatar[data-peer-id]`; messages can therefore be told apart by sender for the
 `speaker` numbers of phase 4. `.text-content` can end with `.Reactions`.
 
+The chat id in the address was a number in all five kinds looked at: a private
+chat with a user name, one opened from the list, a group, a channel and Saved
+Messages. In a channel in which the owner cannot write there is neither a
+message box nor a main button, and `.middle-column-footer` has the class
+`no-composer`, which tells this case from a missing message box.
+
 Web A takes Enter in a capturing handler that also acts when the focus is on a
 button outside the message box. The extension holds back Enter and Space for its
 own buttons on `window`, which comes first; this was seen to work.
@@ -571,7 +577,7 @@ translation dropped a word.
 | # | Question | Where it is settled |
 |---|---|---|
 | Q0 | Which of Telegram's two web clients does the extension work in? | Answered 2026-12-16: Web A, chosen by the architect on the owner's instruction to use the more advantageous one ([ADR-0004](adr/0004-telegram-integration.md)). Web K is the fallback if a first step of phase 1 or 2 fails |
-| Q1 | Does the live page of Web A match what the source shows: chat id in the address, `data-message-id`, the class `own`, `.text-content`? How are the messages of one sender grouped, and how does a channel without a message box look? | Phase 1 |
+| Q1 | Does the live page of Web A match what the source shows: chat id in the address, `data-message-id`, the class `own`, `.text-content`? How are the messages of one sender grouped, and how does a channel without a message box look? | Answered 2026-12-16 from the live page: yes, except for the `data-testid` attributes, which the served page does not have. Details in section 3 |
 | Q2 | Does a key handler on `window` receive Enter before Web A? Which method replaces the content of the ProseMirror message box reliably, and does pressing the send button send exactly once? | Phase 2, first steps |
 | Q3 | Does Anthropic's page still say that `claude -p` on a Claude plan draws from the plan's normal limits? The sister project read it on 2026-12-16 ([Help Center 15036540](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)). | Answered 2026-12-16: yes. The page still says so for a login with a Claude plan; the monthly API credits it announces apply to API keys only |
 | Q4 | Is Haiku accurate enough on real chat text, or should the default be Sonnet at a higher delay? Open in the sister project too. | Phase 3; take the sister project's result if it exists by then |
@@ -580,7 +586,7 @@ translation dropped a word.
 | Q7 | Does this project's native host start from the development profile next to the sister project's, and does Telegram Web stay logged in there between runs? | Answered 2026-12-16: yes to both. The host starts from the development profile with both extensions loaded and both registrations in place, and the Telegram login survived closing the browser |
 | Q8 | In the enlarged message box, where Telegram sends on Ctrl+Enter, should the extension translate on Ctrl+Enter? F7 says Ctrl+Enter sends untranslated, so the two wishes meet in one key. | The owner; default is to leave the enlarged box alone |
 | Q9 | Does the owner want a per-chat mode that translates incoming messages only on request, for busy groups and channels? | The owner; not part of this version |
-| Q10 | When an element added by the extension is removed by a redraw of the page, how often does that happen, and is putting it back visible as flicker? | Phase 1 |
+| Q10 | When an element added by the extension is removed by a redraw of the page, how often does that happen, and is putting it back visible as flicker? | Answered in part 2026-12-16: no removal was seen while scrolling or reopening a chat; a block removed by hand was back after 70 ms. Long chats, in which Web A drops messages from the page, were not tried |
 
 ## 9. What to revisit later
 
