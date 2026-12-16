@@ -412,21 +412,27 @@ own buttons on `window`, which comes first; this was seen to work.
 
 ### Replacing the box content and sending
 
-The message box of Web A is the element `#editable-message-text` (also marked
-`data-testid="message-input"`). It is a ProseMirror editor (through the Tiptap
-library), so text written straight into its elements is ignored by the editor.
-From the source, the editor reads `text/plain` and `text/html` from a paste
-event, and no browser text insertion command is used anywhere in the client.
+The message box of Web A is the element `#editable-message-text`. It is a
+ProseMirror editor (through the Tiptap library), so text written straight into
+its elements is ignored by the editor.
 
-The planned method is the one that worked in the sister project: select the
-whole content of the box, dispatch a paste event that carries the translation,
-confirm that the box text equals the translation, then press the send button.
-If the confirmation fails, the flow ends as a failure (F6). Whether a paste
-event made by a script is accepted by this editor, and whether it replaces
-several lines, empty lines and emoji correctly, is tried on the live page first
-in phase 2 (Q2). If it is not, the next candidates are a `beforeinput` event of
-type `insertFromPaste` and, last, a small script in the page's own context that
-calls the editor.
+Tried on the live page on 2026-12-17, with nothing sent (Q2):
+
+- A paste event made by a script is accepted at once. One line, several lines, empty lines, emoji, links and Arabic text arrive exactly, in the box and in the editor's own state.
+- A paste of `text/plain` is read as Markdown: `1. one` becomes a list and `# a` a heading. A paste of `text/html` with one paragraph per line keeps them as text. Marks inside a line (`**x**`, `_x_`) become formatting either way; the check for an equal text then fails and nothing is sent.
+- Typing makes structure too: `1. ` starts a real list, `--` becomes a long dash. A paste over a selected list does not remove the list. Backspace over the selection empties the box in every case tried.
+- The undo key did not bring the old content back reliably. The editor's own copy (`text/html` of a copy event), pasted back, restored a list, bold text and emoji exactly.
+
+The method is therefore: select everything, copy it with the editor's copy
+handler, empty the box with Backspace, paste the translation as `text/html`,
+confirm that the box text equals the translation, press the send button. When
+the message does not go out, the saved copy is pasted back. A list is
+translated as lines that start with its numbers or dashes. A box that holds
+something the text would leave out (a mention, a table) is not translated.
+
+When Telegram answers the send button with a confirmation dialog, the
+translation stays in the box, because a yes would otherwise send the Turkish
+text.
 
 The send button is the main button next to the box (`Button.main-button`). Its
 state is a class: `send` when a new message can be sent, `record` while the box
@@ -435,9 +441,14 @@ scheduled view, and others. The extension presses it only in the state `send`.
 
 Web A handles Enter in a capturing key handler on the wrapper of the box and in
 a second one on `document`. The extension listens on `window` in the capturing
-phase, which comes before both, and stops the event there. The sister project
-receives Enter before WhatsApp Web in the same way. This is the first thing
-tried in phase 2, because the whole outgoing flow depends on it.
+phase, which comes before both, and stops the event there. On the live page
+neither the box nor `document` received Enter or Ctrl+Enter after that.
+
+The handler on `document` sends the box also when the focus is outside of it,
+for example after a click on the chat, unless the focus is in another field or
+a dialog is open (from the source). The extension therefore treats Enter there
+like Enter in the box. A click on the send button is left alone and sends the
+text as it is.
 
 ### What the interceptor leaves alone
 
@@ -449,7 +460,8 @@ of these holds (F2, F14):
 - The focus is not in the message box, for example in the caption box of a file (`#editable-message-text-modal`) or in the search field.
 - A list is open in which Enter picks an entry (member names after `@`, emoji after `:`, bot commands after `/`).
 - The message box is enlarged. In that mode Web A itself makes Enter a new line and sends on Ctrl+Enter, so Ctrl+Enter there sends the Turkish text untranslated, as F7 says. The owner has to know this; whether the enlarged box should translate on Ctrl+Enter is open question Q8.
-- Telegram's setting "send with Ctrl+Enter" is on. The design is defined for Telegram's default, "send with Enter". The page adapter reads the setting if the live page offers a reliable way (Q5); when it is on, the extension shows a warning in the chat header and does not intercept, so that neither key changes its meaning unseen.
+- Telegram's setting "send with Ctrl+Enter" is on. The design is defined for Telegram's default, "send with Enter". The page adapter reads it from the label of the send button (Q5); when it is on, the extension shows a warning in the chat header and does not intercept, so that neither key changes its meaning unseen.
+- The text holds no letter, for example only emoji or a number. Telegram sends it as it is.
 
 ### Mentions
 
@@ -578,10 +590,10 @@ translation dropped a word.
 |---|---|---|
 | Q0 | Which of Telegram's two web clients does the extension work in? | Answered 2026-12-16: Web A, chosen by the architect on the owner's instruction to use the more advantageous one ([ADR-0004](adr/0004-telegram-integration.md)). Web K is the fallback if a first step of phase 1 or 2 fails |
 | Q1 | Does the live page of Web A match what the source shows: chat id in the address, `data-message-id`, the class `own`, `.text-content`? How are the messages of one sender grouped, and how does a channel without a message box look? | Answered 2026-12-16 from the live page: yes, except for the `data-testid` attributes, which the served page does not have. Details in section 3 |
-| Q2 | Does a key handler on `window` receive Enter before Web A? Which method replaces the content of the ProseMirror message box reliably, and does pressing the send button send exactly once? | Phase 2, first steps |
+| Q2 | Does a key handler on `window` receive Enter before Web A? Which method replaces the content of the ProseMirror message box reliably, and does pressing the send button send exactly once? | First two parts answered 2026-12-17: yes, and the method in section 3. Sending exactly once is checked with real messages in phase 2 |
 | Q3 | Does Anthropic's page still say that `claude -p` on a Claude plan draws from the plan's normal limits? The sister project read it on 2026-12-16 ([Help Center 15036540](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)). | Answered 2026-12-16: yes. The page still says so for a login with a Claude plan; the monthly API credits it announces apply to API keys only |
 | Q4 | Is Haiku accurate enough on real chat text, or should the default be Sonnet at a higher delay? Open in the sister project too. | Phase 3; take the sister project's result if it exists by then |
-| Q5 | Can the extension read Telegram's "send with Enter or Ctrl+Enter" setting reliably? The source keeps it as `messageSendKeyCombo` in the page's IndexedDB under `tt-shared-state`. | Phase 2 |
+| Q5 | Can the extension read Telegram's "send with Enter or Ctrl+Enter" setting reliably? The source keeps it as `messageSendKeyCombo` in the page's IndexedDB under `tt-shared-state`. | Answered 2026-12-17: the label of the send button ends with "(Enter)" or "(Ctrl+Enter)". It was seen with the default setting and in the enlarged box, not with the setting changed |
 | Q6 | How is a mention put back into the message box so that it is a real mention? | Phase 4 |
 | Q7 | Does this project's native host start from the development profile next to the sister project's, and does Telegram Web stay logged in there between runs? | Answered 2026-12-16: yes to both. The host starts from the development profile with both extensions loaded and both registrations in place, and the Telegram login survived closing the browser |
 | Q8 | In the enlarged message box, where Telegram sends on Ctrl+Enter, should the extension translate on Ctrl+Enter? F7 says Ctrl+Enter sends untranslated, so the two wishes meet in one key. | The owner; default is to leave the enlarged box alone |

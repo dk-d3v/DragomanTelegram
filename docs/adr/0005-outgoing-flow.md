@@ -79,5 +79,5 @@ was meant.
 
 ## Action items
 
-1. [ ] Choose and test the method for replacing the box content on the live page (phase 2, open question Q2).
+1. [x] Choose and test the method for replacing the box content on the live page (phase 2, open question Q2).
 2. [ ] Test the failure cases on the live page, in the test chat ([ADR-0009](0009-development-browser-tool.md)): native host stopped, time limit, Escape, chat switched during translation (phase 2).
