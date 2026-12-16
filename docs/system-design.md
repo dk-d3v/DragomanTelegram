@@ -375,8 +375,9 @@ end. A translation is appended to `.content-inner`, and the bubble grows with
 it. While a chat is loading, the list holds `.Loading` in place of the messages
 (from the source). An emoji is an image with the character in `alt`; a quoted
 message stands in `.message-subheader`, outside `.text-content`; an edited
-message has the class `was-edited` and "edited" in front of its time. Not seen
-yet: a message of the owner.
+message has the class `was-edited` and "edited" in front of its time. A message
+of the owner has the class `own`; while it is being sent its id has a fraction
+(`28968.000002`), and after that it has a whole number above all before it.
 
 Three live messages (a plain one, one with emoji, a reply) were translated
 correctly on 2026-12-16. Their translations stayed while the chat was scrolled
@@ -518,8 +519,8 @@ Each significant choice has a decision record with the alternatives.
 
 ## 6. Measurements behind the design
 
-No measurement was taken for this project during design. The numbers below are
-the sister project's, taken on the owner's computer on 2026-12-16 with `claude`
+No measurement was taken for this project during design. Except where a row
+names the Telegram page, the numbers below are the sister project's, taken on the owner's computer on 2026-12-16 with `claude`
 2.1.332 and the Haiku model. Those about the native host apply here unchanged,
 because the native host is the same program. Those about the page do not, and
 are taken again in phases 1, 2 and 4.
@@ -533,6 +534,7 @@ are taken again in phases 1, 2 and 4.
 | Meaning that depends on an earlier message, 20 trials | 4 right without context, 18 with it | Yes |
 | Time `claude` spends outside the model call | Median 0.1 seconds | Yes |
 | Outgoing on the live WhatsApp page, Enter until the box is empty, 20 messages | Median 0.77 seconds | No; measured again in phase 2 |
+| Incoming on the live Telegram page, message visible to translation visible, 3 messages, no context (phase 1) | 0.98, 1.15 and 1.24 seconds | Yes |
 | Incoming on the live WhatsApp page, message visible to translation visible | 1.14 and 1.17 seconds | No; measured again in phase 1 |
 
 Two observations from the sister project that bear on Q4: of its first four

@@ -38,7 +38,7 @@ describe('reading messages', () => {
     expect(page.messageIds()).toBeNull();
   });
 
-  // The class own and .Reactions were read in Telegram's source; the rest is as recorded.
+  // .Reactions was read in Telegram's source; the rest is as recorded.
   test('a message of the owner', () => {
     query('#message-103').classList.add('own');
     expect(page.readMessage('103')!.author).toBe('owner');
