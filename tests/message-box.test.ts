@@ -7,6 +7,7 @@ import { FakeEditor, installClipboard } from './fake-editor.ts';
 installClipboard();
 let page: TelegramPage;
 let editor: FakeEditor;
+const here = () => true;
 
 beforeEach(() => {
   document.body.className = '';
@@ -36,6 +37,7 @@ describe('reading the box', () => {
 
   test.each([
     ['a mention', '<p>Selam <span class="x"><span contenteditable="false"></span><span>Ann</span></span></p>'],
+    ['a block the editor only shows', '<p>a</p><div contenteditable="false">x</div>'],
     ['a table', '<p>a</p><table><tbody><tr><td><p>b</p></td></tr></tbody></table>'],
   ])('%s cannot be carried over', (_name, html) => {
     editor.setHtml(html);
@@ -49,29 +51,46 @@ describe('reading the box', () => {
 });
 
 describe('replacing the box', () => {
-  test.each(['Hello', 'one\n\ntwo', '1. cargo\n2. invoice', 'a < b & "c"', 'two  spaces'])('puts "%s" in as plain text', async (text) => {
+  test.each(['Hello', 'one\n\ntwo', 'a\tb', '1. cargo\n2. invoice', 'a < b & "c"', 'two  spaces'])('puts "%s" in as plain text', async (text) => {
     editor.setHtml('<ol><li><p>kargo</p></li></ol><p></p>');
-    expect(await page.replaceBox(text)).toBe(true);
-    expect(page.readBox()!.text).toBe(text);
+    expect(await page.replaceBox(text, here)).toBe('replaced');
+    expect(page.readBox()!.text).toBe(text.replace('\t', ' '));
     expect([...editor.box.children].every((line) => line.tagName === 'P')).toBe(true);
   });
 
   test('reports when the editor changed the text or ignored it', async () => {
     editor.set('Merhaba');
     editor.distort = (html) => html.replace('!', '');
-    expect(await page.replaceBox('Hello!')).toBe(false);
+    expect(await page.replaceBox('Hello!', here)).toBe('failed');
     editor.distort = null;
-    expect(await page.replaceBox('Hello')).toBe(false);
+    expect(await page.replaceBox('Hello', here)).toBe('failed');
   });
 
   test('does not take the box of another chat for its own', async () => {
     editor.set('Merhaba');
     editor.distort = null;
-    const replaced = page.replaceBox('Hello');
+    const replaced = page.replaceBox('Hello', here);
     const other = editor.box.cloneNode() as HTMLElement;
     other.innerHTML = '<p>Hello</p>';
     editor.box.replaceWith(other);
-    expect(await replaced).toBe(false);
+    expect(await replaced).not.toBe('replaced');
+  });
+
+  test.each(['replaceBox', 'restoreBox'] as const)('%s leaves the draft of another chat alone when the chat changes while it waits', async (method) => {
+    editor.set('Merhaba');
+    let isHere = true;
+    const done = page[method]('<p>Hello</p>', () => isHere);
+    isHere = false; editor.set('başka taslak');
+    expect(await done).not.toBe(true);
+    expect(editor.text).toBe('başka taslak');
+  });
+
+  test('the draft is left alone also when the address has not changed yet', async () => {
+    editor.set('Merhaba');
+    const done = page.replaceBox('Hello', here);
+    editor.set('başka taslak');
+    expect(await done).toBe('untouched');
+    expect(editor.text).toBe('başka taslak');
   });
 
   test('the box is saved also when the focus is outside of it', async () => {
@@ -85,8 +104,8 @@ describe('replacing the box', () => {
     editor.setHtml(html);
     const before = editor.box.innerHTML;
     const saved = await page.saveBox();
-    await page.replaceBox('Hello');
-    expect(await page.restoreBox(saved!)).toBe(true);
+    await page.replaceBox('Hello', here);
+    expect(await page.restoreBox(saved!, here)).toBe(true);
     expect(editor.box.innerHTML).toBe(before);
   });
 });
@@ -94,29 +113,62 @@ describe('replacing the box', () => {
 describe('sending', () => {
   test('presses the send button and reports an emptied box', async () => {
     editor.set('Hello');
-    expect(await page.send()).toBe('sent');
+    expect(await page.send('Hello', here)).toBe('sent');
     expect(editor.sent).toEqual(['Hello']);
   });
-  test.each([['send', true], ['record', true], ['edit', false], ['schedule', false], ['forward', false]])('in the state %s the box holds a new message: %s', (state, isNew) => {
+  test.each([['send', false], ['record', false], ['something new', false], ['edit', true], ['schedule', true], ['forward', true]])('in the state %s Enter belongs to Telegram: %s', (state, isTelegrams) => {
     editor.state = state; editor.set('Hello');
-    expect(page.isNewMessage()).toBe(isNew);
+    expect(page.hasOtherUse()).toBe(isTelegrams);
   });
   test.each(['record', 'edit', 'schedule'])('never presses the button in the state %s', async (state) => {
     editor.state = state; editor.set('Hello');
-    expect(await page.send()).toBe('failed');
+    expect(await page.send('Hello', here)).toBe('failed');
     expect(editor.sent).toEqual([]);
   });
   test('reports when Telegram does not send', async () => {
     editor.set('Hello'); editor.blocked = true;
-    expect(await page.send()).toBe('failed');
+    expect(await page.send('Hello', here)).toBe('failed');
+  });
+  test('a message that is out counts as sent although the box is emptied late', async () => {
+    editor.set('Hello'); editor.emptiesAfterMs = 2600;
+    expect(await page.send('Hello', here)).toBe('sent');
+    expect(editor.text).toBe('');
+  });
+  test('does not press the button for another text, as after a change of chat', async () => {
+    editor.set('başka taslak');
+    expect(await page.send('Hello', here)).toBe('failed');
+    editor.set('Hello');
+    expect(await page.send('Hello', () => false)).toBe('failed');
+    expect(editor.sent).toEqual([]);
+  });
+  test('does not press the button under an open dialog', async () => {
+    editor.set('Hello'); editor.openDialog('newer');
+    expect(await page.send('Hello', here)).toBe('failed');
+    expect(editor.sent).toEqual([]);
+  });
+  test('waits a moment for the button to follow the new text', async () => {
+    editor.set('Hello');
+    const ready = editor.button.className; editor.button.className = 'Button record main-button';
+    setTimeout(() => { editor.button.className = ready; }, 100);
+    expect(await page.send('Hello', here)).toBe('sent');
   });
   test('reports when Telegram asks first', async () => {
     editor.set('Hello'); editor.asks = true;
-    expect(await page.send()).toBe('asking');
+    expect(await page.send('Hello', here)).toBe('asking');
   });
 });
 
 describe('what Enter means now', () => {
+  test('a tall box whose middle is scrolled out of sight is not covered', () => {
+    const area = document.querySelector('.composer-wrapper')!;
+    editor.box.getBoundingClientRect = () => new DOMRect(0, 400, 500, 440);
+    area.getBoundingClientRect = () => new DOMRect(0, 680, 500, 160);
+    document.elementFromPoint = (_x, y) => (y >= 680 ? editor.box : document.querySelector('.MessageList'));
+    expect(page.isBoxCovered()).toBe(false);
+    document.elementFromPoint = () => document.body;
+    expect(page.isBoxCovered()).toBe(true);
+    delete (document as Partial<Document>).elementFromPoint;
+  });
   test('a list of suggestions is open', () => {
     expect(page.isSuggesting()).toBe(false);
     document.querySelector('.Composer')!.insertAdjacentHTML('beforeend', '<div class="rich-editor-tooltips-host is-suggestion"><div><div><div class="composer-tooltip"><div class="EmojiButton"></div></div></div></div></div>');
@@ -134,7 +186,9 @@ describe('what Enter means now', () => {
   test('the key that sends is read from the label of the button', () => {
     editor.set('a');
     expect(page.sendsWithEnter()).toBe(true);
-    editor.sendKey = 'Ctrl+Enter'; editor.set('a');
-    expect(page.sendsWithEnter()).toBe(false);
+    for (const key of ['Ctrl+Enter', 'Strg+Eingabe', 'Ctrl + Enter']) {
+      editor.sendKey = key; editor.set('a');
+      expect(page.sendsWithEnter()).toBe(false);
+    }
   });
 });

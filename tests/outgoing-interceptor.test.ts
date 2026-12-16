@@ -71,13 +71,92 @@ test('Enter with the focus outside the box is caught too, because Telegram would
 
 test.each([
   ['in another field', () => document.querySelector('#search')!, () => {}],
-  ['while a dialog is open', () => document.body, () => document.body.classList.add('has-open-dialog')],
 ])('Enter %s is left alone', (_name, target, prepare) => {
   editor.set('Merhaba');
   prepare();
   editor.press('Enter', {}, target());
   expect(editor.keys).toEqual(['Enter']);
   expect(requests).toEqual([]);
+});
+
+test('Enter in a dialog of the older kind goes to the dialog', () => {
+  editor.set('Merhaba');
+  const event = editor.press('Enter', {}, editor.openDialog('older'));
+  expect(editor.keys).toEqual(['Enter']);
+  expect(event.defaultPrevented).toBe(false);
+  expect(editor.sent).toEqual([]);
+  expect(requests).toEqual([]);
+});
+
+test('Enter in a dialog of the newer kind presses its button, and Telegram does not send the draft', () => {
+  editor.set('Merhaba');
+  const button = editor.openDialog('newer');
+  expect(editor.press('Enter', {}, button).defaultPrevented).toBe(false);
+  expect(editor.keys).toEqual([]);
+  editor.press('Enter'); // The focus can also have stayed in the box.
+  expect(editor.sent).toEqual([]);
+  expect(requests).toEqual([]);
+});
+
+test('while locked, Enter in a dialog still presses its button', () => {
+  editor.set('Merhaba');
+  editor.press('Enter');
+  expect(editor.press('Enter', {}, editor.openDialog('newer')).defaultPrevented).toBe(false);
+  expect(editor.sent).toEqual([]);
+});
+
+test.each([{ altKey: true }, { metaKey: true }, { ctrlKey: true, altKey: true }])('Enter with %o is caught too, because Telegram would send', (keys) => {
+  editor.set('Merhaba');
+  editor.press('Enter', keys);
+  expect(editor.sent).toEqual([]);
+  expect(requests).toHaveLength(1);
+});
+
+test('while a bot writes its answer, Enter sends nothing and says why', () => {
+  editor.state = 'stop'; editor.set('Merhaba');
+  editor.press('Enter');
+  expect(editor.sent).toEqual([]);
+  expect(requests).toEqual([]);
+  expect(status()).toContain('Bot');
+});
+
+test('Enter under something that covers the box is stopped, with a word about it', () => {
+  editor.set('Merhaba');
+  document.elementFromPoint = () => document.body;
+  editor.press('Enter');
+  delete (document as Partial<Document>).elementFromPoint;
+  expect(editor.sent).toEqual([]);
+  expect(status()).toContain('Gönderilmedi.');
+});
+
+test('a message that went out is not given back as Turkish when Telegram empties the box late', async () => {
+  editor.set('Merhaba'); editor.emptiesAfterMs = 2600;
+  editor.press('Enter');
+  answer(ok('Hello')); await pause(3000);
+  expect(editor.sent).toEqual(['Hello']);
+  expect(editor.text).toBe('');
+  expect(status()).toBe('');
+});
+
+test('in a hidden tab, where the outcome cannot be seen, the Turkish text does not come back', async () => {
+  editor.set('Merhaba'); editor.showsMessage = false; editor.emptiesAfterMs = 60_000;
+  Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+  editor.press('Enter');
+  answer(ok('Hello')); await pause(2500);
+  delete (document as { hidden?: boolean }).hidden;
+  expect(editor.text).toBe('Hello');
+  expect(status()).toBe('Mesajın gidip gitmediği anlaşılamadı. Yeniden göndermeden önce sohbete bakın.');
+});
+
+test('a chat change while waiting gives the new chat its box at once', async () => {
+  editor.set('Merhaba');
+  editor.press('Enter');
+  location.hash = '#2000002'; editor.set('başka taslak');
+  interceptor.checkChat();
+  await pause(20);
+  expect(locked()).toBe(false);
+  expect(status()).toContain('sohbet değişti');
+  expect(requests[0]!.signal.aborted).toBe(true);
 });
 
 test('Enter on a button of the extension presses the button only', () => {

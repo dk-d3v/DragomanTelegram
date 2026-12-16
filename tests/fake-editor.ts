@@ -13,6 +13,9 @@ export class FakeEditor {
   blocked = false;
   /** Asks before it sends. */
   asks = false;
+  /** How long after sending Telegram empties the box, and whether the message shows before that. */
+  emptiesAfterMs = 5;
+  showsMessage = true;
   sendKey = 'Enter';
   state = 'send';
   /** The editor learns of a selection only with the event that follows it. */
@@ -65,6 +68,14 @@ export class FakeEditor {
     this.button.setAttribute('aria-label', this.isEmpty ? 'Record voice message' : `Send Message (${this.sendKey})`);
   }
 
+  openDialog(kind: 'older' | 'newer'): HTMLButtonElement {
+    document.body.classList.add('has-open-dialog');
+    document.body.insertAdjacentHTML('beforeend', kind === 'older'
+      ? '<div class="Modal open shown"><button class="confirm">OK</button></div>'
+      : '<dialog class="x1y2z3" open><button class="confirm">Open</button></dialog>');
+    return document.querySelector<HTMLButtonElement>('.confirm')!;
+  }
+
   press(key: string, more: KeyboardEventInit = {}, target: Element = this.box): KeyboardEvent {
     const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more });
     target.dispatchEvent(event);
@@ -81,7 +92,8 @@ export class FakeEditor {
     if (event.key === 'Backspace') return;
     this.keys.push((event.ctrlKey ? 'Ctrl+' : '') + (event.shiftKey ? 'Shift+' : '') + event.key);
     if (event.key === 'Enter' && this.listTakesEnter) return event.stopPropagation();
-    const isElsewhere = (event.target as Element).matches('input, textarea') || document.body.classList.contains('has-open-dialog');
+    // Dialogs of the older kind have a handler for Enter, which keeps the box from sending. The newer kind has none.
+    const isElsewhere = (event.target as Element).matches('input, textarea') || document.querySelector('.Modal') !== null;
     if (event.key === 'Enter' && !event.shiftKey && !isElsewhere && !this.box.contains(event.target as Node)) this.#send();
   };
 
@@ -94,7 +106,15 @@ export class FakeEditor {
     if (this.isEmpty || this.blocked) return;
     if (this.asks) return document.body.classList.add('has-open-dialog');
     this.sent.push(this.text);
-    setTimeout(() => this.set(''), 5);
+    if (this.showsMessage) {
+      const last = document.querySelector('#message-104')!;
+      const message = last.cloneNode(true) as HTMLElement;
+      message.id = ''; message.classList.add('own');
+      message.dataset.messageId = `104.00000${this.sent.length}`;
+      message.querySelector('.bottom-marker')!.remove();
+      last.after(message);
+    }
+    setTimeout(() => this.set(''), this.emptiesAfterMs);
   }
 }
 

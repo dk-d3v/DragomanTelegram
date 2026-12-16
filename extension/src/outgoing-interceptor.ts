@@ -5,6 +5,8 @@ import type { TelegramPage } from './page-adapter.ts';
 
 /** A little more than the native host's own limit, for a host that does not answer at all. */
 const ANSWER_LIMIT_MS = 25_000;
+const UNCLEAR = 'Mesajın gidip gitmediği anlaşılamadı. Yeniden göndermeden önce sohbete bakın.';
+const MOVED = 'Çeviri sürerken sohbet değişti. Yazınız önceki sohbette duruyor.';
 
 interface Parts {
   window: Window;
@@ -28,6 +30,8 @@ export class OutgoingInterceptor {
   #running: AbortController | null = null;
   /** True while the translation is written and sent, when it is too late to cancel. */
   #isSending = false;
+  /** The chat whose translation is awaited, and how to give it up. */
+  #waitingIn: { chat: string; leave: () => void } | null = null;
   readonly #listeners: [string, (event: Event) => void][] = [
     ['keydown', (event) => this.#onKey(event as KeyboardEvent, false)],
     ...['beforeinput', 'paste', 'cut', 'drop'].map((type): [string, (event: Event) => void] => [type, (event) => this.#guardBox(event)]),
@@ -60,35 +64,53 @@ export class OutgoingInterceptor {
     if (this.#running) return this.#onKeyWhileLocked(event, this.#running);
     if (!page.isForBox(event.target)) return;
     view.clear();
-    // Ctrl+Enter sends the text as it is; Telegram does that by itself.
-    if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
-    if (!this.#parts.isOn() || page.isEnlarged() || !page.isNewMessage()) return;
-    if (!listsHadTheirTurn && page.isSuggesting()) return;
+    // Ctrl+Enter sends the text as it is; Telegram does that by itself. It would also send with Alt or the Windows key.
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing || (event.ctrlKey && !event.altKey)) return;
+    if (!this.#parts.isOn() || page.isEnlarged() || page.hasOtherUse()) return;
     const content = page.readBox();
     if (!content || !/\p{L}/u.test(content.text)) return;
+    if (page.isDialogOpen()) return this.#leaveToDialog(event, listsHadTheirTurn);
+    if (!listsHadTheirTurn && this.#isInBox(event) && page.isSuggesting()) return;
     const isEnter = page.sendsWithEnter();
     this.#parts.onSendKey(isEnter);
     if (!isEnter) return;
 
     stop(event);
-    if (event.repeat || page.isBoxCovered()) return;
-    if (!content.isWhole) {
-      view.failed('Kutuda çevrilemeyen bir öğe var (etiket, özel emoji, tablo gibi). Olduğu gibi göndermek için Ctrl+Enter.');
-      return;
+    if (event.repeat) return;
+    if (page.isBoxCovered()) view.failed('Gönderilmedi. Yazı kutusunun üstü kapalıydı. Yeniden deneyin.');
+    else if (page.isBotWriting()) view.failed('Gönderilmedi. Bot yanıtını yazıyor. Bitince yeniden deneyin.');
+    else if (!content.isWhole) view.failed('Gönderilmedi. Kutuda çevrilemeyen bir öğe var (etiket, özel emoji, tablo gibi). Olduğu gibi göndermek için Ctrl+Enter.');
+    else void this.#translateAndSend(content.text);
+  }
+
+  /** Enter is meant for the dialog, but with some dialogs Telegram would send the box as well. */
+  #leaveToDialog(event: KeyboardEvent, documentHadItsTurn: boolean): void {
+    const isDialogs = this.#parts.page.dialogTakesEnter();
+    if (this.#isInBox(event)) {
+      if (documentHadItsTurn || !isDialogs) stop(event);
+    } else if (!isDialogs) {
+      event.stopImmediatePropagation(); // The browser still presses the button that has the focus.
     }
-    void this.#translateAndSend(content.text);
   }
 
   #onKeyWhileLocked(event: KeyboardEvent, running: AbortController): void {
+    const { page } = this.#parts;
     if (event.key === 'Escape') {
       stop(event);
       if (!this.#isSending) running.abort();
-    } else if (this.#isInBox(event) || (event.key === 'Enter' && this.#parts.page.isForBox(event.target))) {
+    } else if (event.key === 'Enter' && page.isForBox(event.target)) {
+      if (page.isDialogOpen() && !this.#isInBox(event)) event.stopImmediatePropagation();
+      else stop(event);
+    } else if (this.#isInBox(event)) {
       event.stopImmediatePropagation();
       // Shortcuts of the browser itself, such as F5, keep working.
-      const isShortcut = event.key !== 'Enter' && (event.ctrlKey || event.metaKey || event.altKey || /^F\d+$/.test(event.key));
-      if (!isShortcut) event.preventDefault();
+      if (!event.ctrlKey && !event.metaKey && !event.altKey && !/^F\d+$/.test(event.key)) event.preventDefault();
     }
+  }
+
+  /** To be called after changes of the page. Gives up a translation whose chat is no longer open. */
+  checkChat(): void {
+    if (!this.#isSending && this.#waitingIn !== null && this.#parts.page.openChat()?.view !== this.#waitingIn.chat) this.#waitingIn.leave();
   }
 
   async #translateAndSend(original: string): Promise<void> {
@@ -102,57 +124,74 @@ export class OutgoingInterceptor {
     if (this.#running !== running) return; // Cancelled, and perhaps started again since.
     this.#running = null;
     if (problem === null) view.clear();
-    else view.failed(problem);
+    else view.failed(problem === UNCLEAR ? problem : `Gönderilmedi. ${problem}`);
   }
 
   /** Returns what went wrong, or null when the message was sent or the owner cancelled. */
   async #run(original: string, chat: string, cancelled: AbortSignal): Promise<string | null> {
     const { page } = this.#parts;
-    const response = await this.#ask(original, cancelled);
+    const response = await this.#ask(original, chat, cancelled);
     if (response === 'cancelled') return null;
+    if (response === 'moved') return MOVED;
     if (response === 'timeout') return PROBLEMS.TIMEOUT;
     if (response.type === 'error') return PROBLEMS[response.code];
     const translation = response.type === 'result' ? response.items[0]?.text : undefined;
     if (!translation) return PROBLEMS.BAD_OUTPUT;
 
-    const isSameChat = () => page.openChat()?.view === chat;
-    if (!isSameChat()) return 'Çeviri sürerken sohbet değişti. Yazınız önceki sohbette duruyor.';
+    const isHere = () => page.openChat()?.view === chat;
+    if (!isHere()) return MOVED;
     if (page.readBox()?.text !== original) return 'Çeviri sürerken yazı değişti.';
 
     this.#isSending = true;
     try {
       const saved = await page.saveBox();
-      if (saved === null) return 'Yazı kutusu okunamadı.';
-      const isReplaced = await page.replaceBox(translation);
-      const result = isReplaced && isSameChat() ? await page.send() : 'failed';
+      if (!isHere()) return MOVED;
+      if (saved === null || page.readBox()?.text !== original) return 'Yazı kutusu okunamadı.';
+      const replaced = await page.replaceBox(translation, isHere);
+      if (replaced === 'untouched') return isHere() ? 'Çeviri sürerken yazı değişti.' : MOVED;
+      const result = replaced === 'replaced' ? await page.send(translation, isHere) : 'failed';
       if (result === 'sent') return null;
-      if (!isSameChat()) return 'Gönderirken sohbet değişti. Önceki sohbetin yazı kutusuna bakın.';
-      // The Turkish text must not come back now: a yes in the dialog would send it.
+      if (!isHere()) return `Gönderirken sohbet değişti. Önceki sohbete bakın. Türkçe yazınız: “${original}”`;
+      // The Turkish text must not come back in these two cases: a yes would send it, or the owner would send twice.
       if (result === 'asking') return 'Telegram göndermeden önce onay istiyor. Kutuda çeviri duruyor.';
-      const reason = isReplaced ? 'Telegram mesajı göndermedi.' : 'Çeviri yazı kutusuna yerleştirilemedi.';
-      const isRestored = (await page.restoreBox(saved)) && page.readBox()?.text === original;
-      return isRestored ? reason : `${reason} Göndermeden önce kutudaki yazıyı kontrol edin.`;
+      if (result === 'unclear') return UNCLEAR;
+      const reason = replaced === 'replaced' ? 'Telegram mesajı göndermedi.' : 'Çeviri yazı kutusuna yerleştirilemedi.';
+      const isRestored = (await page.restoreBox(saved, isHere)) && page.readBox()?.text === original;
+      return isRestored ? reason : `${reason} Göndermeden önce kutuyu kontrol edin. Türkçe yazınız: “${original}”`;
     } finally {
       this.#isSending = false;
     }
   }
 
-  /** The answer of the translator, unless the owner cancels or time runs out before it. */
-  #ask(text: string, cancelled: AbortSignal): Promise<HostResponse | 'cancelled' | 'timeout'> {
+  /** The answer of the translator, unless the owner cancels, opens another chat or time runs out before it. */
+  #ask(text: string, chat: string, cancelled: AbortSignal): Promise<HostResponse | 'cancelled' | 'moved' | 'timeout'> {
     const request = new AbortController();
-    return new Promise((resolve, reject) => {
+    const answer = new Promise<HostResponse | 'cancelled' | 'moved' | 'timeout'>((resolve, reject) => {
+      this.#waitingIn = {
+        chat,
+        leave: () => {
+          request.abort();
+          resolve('moved');
+        },
+      };
       const timer = setTimeout(() => {
         request.abort();
         resolve('timeout');
       }, this.#parts.answerLimitMs ?? ANSWER_LIMIT_MS);
+      const waiting = this.#waitingIn;
       cancelled.addEventListener('abort', () => {
         clearTimeout(timer);
+        if (this.#waitingIn === waiting) this.#waitingIn = null;
         request.abort();
         this.#running = null;
         this.#parts.view.clear();
         resolve('cancelled');
       });
       this.#parts.translate(text, request.signal).then(resolve, reject).finally(() => clearTimeout(timer));
+    });
+    const waiting = this.#waitingIn;
+    return answer.finally(() => {
+      if (this.#waitingIn === waiting) this.#waitingIn = null;
     });
   }
 

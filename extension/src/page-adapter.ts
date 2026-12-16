@@ -36,9 +36,13 @@
  *   list is open in which Enter picks one. The class alone does not mean that: it also stays
  *   after an emoji was typed, and then Enter sends. The picked or typed word is wrapped in a
  *   span[data-decoration-id]. .composer-wrapper has rich-input-expanded while the box is
- *   enlarged. body has has-open-dialog while a dialog is open (from the source).
- * - Telegram sends the box on Enter also when the focus is outside of it, unless it is in
- *   another field or a dialog is open (from the source).
+ *   enlarged.
+ * - From the source: body has has-open-dialog while a dialog is open. Dialogs of the older
+ *   kind (.Modal) take Enter on the document. Those of the newer kind, such as "Open link?",
+ *   do not, and then Telegram sends the box although the dialog has the focus.
+ * - From the source: Telegram sends the box on Enter also when the focus is outside of it,
+ *   unless it is in another field. Only Shift and composition keep Enter from sending.
+ * - The message box is the same element in every chat.
  * - The live page has no data-testid attributes, although the source has them.
  */
 const CHAT = '.messages-layout';
@@ -53,14 +57,18 @@ const BOX = '#editable-message-text';
 const SEND_BUTTON = 'button.main-button';
 const SUGGESTIONS = '.rich-editor-tooltips-host.is-suggestion .composer-tooltip > *';
 const ENLARGED = '.rich-input-expanded';
+const COMPOSER_VISIBLE = '.composer-wrapper';
 const DIALOG_OPEN = 'has-open-dialog';
+const OLDER_DIALOG = '.Modal:not(.not-open)';
 /** What the editor adds for its own use; not part of the content. */
 const EDITOR_HELPERS = '.ProseMirror-trailingBreak, .ProseMirror-separator';
 const OTHER_FIELD = 'input, textarea, select, [contenteditable="true"]';
 
 const SELECTION_LIMIT_MS = 200;
 const REPLACE_LIMIT_MS = 800;
+const BUTTON_LIMIT_MS = 500;
 const SEND_LIMIT_MS = 2000;
+const EMPTY_LIMIT_MS = 5000;
 
 export interface OpenChat {
   id: string;
@@ -128,18 +136,26 @@ export class TelegramPage {
   isForBox(target: EventTarget | null): boolean {
     const box = this.messageBox();
     if (!box || !(target instanceof Node)) return false;
-    if (box.contains(target)) return true;
-    if (this.#isDialogOpen()) return false;
-    return !(target instanceof Element && target.closest(OTHER_FIELD));
+    return box.contains(target) || !(target instanceof Element && target.closest(OTHER_FIELD));
   }
 
   /** True while something else lies over the message box, such as a photo in full size. */
   isBoxCovered(): boolean {
-    const box = this.messageBox();
-    if (!box || !this.#document.elementFromPoint) return false;
-    const { x, y, width, height } = box.getBoundingClientRect();
+    const area = this.composeArea();
+    if (!area || !this.#document.elementFromPoint) return false;
+    // The box itself can be taller than the part of it that is shown.
+    const { x, y, width, height } = (area.querySelector(COMPOSER_VISIBLE) ?? area).getBoundingClientRect();
     const top = this.#document.elementFromPoint(x + width / 2, y + height / 2);
-    return top !== null && !this.composeArea()!.contains(top);
+    return top !== null && !area.contains(top);
+  }
+
+  isDialogOpen(): boolean {
+    return this.#document.body.classList.contains(DIALOG_OPEN);
+  }
+
+  /** True when the open dialog handles Enter itself, on the document. */
+  dialogTakesEnter(): boolean {
+    return this.#document.querySelector(OLDER_DIALOG) !== null;
   }
 
   /** True while a list of names, emoji or commands is open and Enter picks from it. */
@@ -152,18 +168,19 @@ export class TelegramPage {
     return Boolean(this.composeArea()?.querySelector(ENLARGED));
   }
 
-  /**
-   * False while the button saves an edit, schedules or forwards. Right after the first
-   * letters it can still be the one for voice messages, which stands for an empty box.
-   */
-  isNewMessage(): boolean {
-    const button = this.#sendButton();
-    return button !== null && (button.classList.contains('send') || button.classList.contains('record'));
+  /** True while Enter saves an edit, schedules or forwards. In any state not known here it sends. */
+  hasOtherUse(): boolean {
+    return /(^|\s)(edit|schedule|forward)(\s|$)/.test(this.#sendButton()?.className ?? '');
+  }
+
+  /** True while the answer of a bot is being written; the button then stops it. */
+  isBotWriting(): boolean {
+    return this.#sendButton()?.classList.contains('stop') ?? false;
   }
 
   /** False when Telegram is set to send with Ctrl+Enter. Only known while there is something to send. */
   sendsWithEnter(): boolean {
-    return !/\(\S+\+Enter\)\s*$/.test(this.#sendButton()?.getAttribute('aria-label') ?? '');
+    return !/\([^()]*\+[^()]*\)\s*$/.test(this.#sendButton()?.getAttribute('aria-label') ?? '');
   }
 
   readBox(): BoxContent | null {
@@ -182,34 +199,49 @@ export class TelegramPage {
     return data.getData('text/html') || null;
   }
 
-  /** Puts back what saveBox returned. */
-  async restoreBox(saved: string): Promise<boolean> {
+  /** Puts back what saveBox returned. `isHere` tells whether the chat is still the same. */
+  async restoreBox(saved: string, isHere: () => boolean): Promise<boolean> {
     const box = this.messageBox();
-    if (!box || !(await this.#empty(box))) return false;
-    this.#paste(box, saved);
+    if (!box || (await this.#fill(box, saved, isHere)) !== 'filled') return false;
     return until(() => this.messageBox() === box && !isEmpty(box), REPLACE_LIMIT_MS);
   }
 
-  /** Replaces the whole content. False when the box does not hold exactly the text afterwards. */
-  async replaceBox(text: string): Promise<boolean> {
+  /**
+   * Replaces the whole content. `failed` means that the box was changed but does not hold
+   * exactly the text, `untouched` that the chat or the text changed first.
+   */
+  async replaceBox(text: string, isHere: () => boolean): Promise<'replaced' | 'untouched' | 'failed'> {
     const box = this.messageBox();
-    if (!box || !(await this.#empty(box))) return false;
+    if (!box) return 'untouched';
     const wanted = evenOut(text);
-    this.#paste(box, asHtml(wanted));
+    const filled = await this.#fill(box, asHtml(wanted), isHere);
+    if (filled !== 'filled') return filled;
     const isReplaced = () => contentOf(box).text === wanted && [...box.children].every((line) => line.nodeName === 'P');
-    return until(() => this.messageBox() === box && isReplaced(), REPLACE_LIMIT_MS);
+    return (await until(() => this.messageBox() === box && isReplaced(), REPLACE_LIMIT_MS)) ? 'replaced' : 'failed';
   }
 
-  /** Presses Telegram's send button. `asking` means that Telegram wants a confirmation first. */
-  async send(): Promise<'sent' | 'asking' | 'failed'> {
+  /**
+   * Presses Telegram's send button when the box holds the text. `asking` means that Telegram
+   * wants a confirmation first, `unclear` that the message may have gone out.
+   */
+  async send(text: string, isHere: () => boolean): Promise<'sent' | 'asking' | 'unclear' | 'failed'> {
     const box = this.messageBox();
-    const button = this.#sendButton();
-    if (!box || !button?.classList.contains('send')) return 'failed';
-    this.#dispatch(button, new MouseEvent('click', { bubbles: true, cancelable: true }));
-    const isSent = () => this.messageBox() === box && isEmpty(box);
-    await until(() => isSent() || this.#isDialogOpen(), SEND_LIMIT_MS);
-    if (isSent()) return 'sent';
-    return this.#isDialogOpen() ? 'asking' : 'failed';
+    const isReady = () => this.#sendButton()?.classList.contains('send') ?? false;
+    await until(isReady, BUTTON_LIMIT_MS); // It follows the new text a moment later.
+    if (!box || this.messageBox() !== box || !isReady() || this.isDialogOpen()) return 'failed';
+    if (!isHere() || contentOf(box).text !== evenOut(text)) return 'failed';
+
+    const before = new Set(this.#ownIds());
+    this.#dispatch(this.#sendButton()!, new MouseEvent('click', { bubbles: true, cancelable: true }));
+    // Telegram shows the message first and empties the box after that, at times much later.
+    const isOut = () => isEmpty(box) || this.#ownIds().some((id) => !before.has(id));
+    await until(() => isOut() || this.isDialogOpen(), SEND_LIMIT_MS);
+    if (isOut()) {
+      await until(() => isEmpty(box), EMPTY_LIMIT_MS);
+      return 'sent';
+    }
+    if (this.isDialogOpen()) return 'asking';
+    return this.#document.hidden ? 'unclear' : 'failed'; // A hidden page is drawn late.
   }
 
   /** True for an event that this class made to work the message box. */
@@ -230,8 +262,8 @@ export class TelegramPage {
     return this.composeArea()?.querySelector<HTMLElement>(SEND_BUTTON) ?? null;
   }
 
-  #isDialogOpen(): boolean {
-    return this.#document.body.classList.contains(DIALOG_OPEN);
+  #ownIds(): string[] {
+    return [...(this.#list()?.querySelectorAll(`${MESSAGE}.own[data-message-id]`) ?? [])].map((message) => message.getAttribute('data-message-id')!);
   }
 
   #dispatch(target: Element, event: Event): void {
@@ -245,14 +277,21 @@ export class TelegramPage {
     this.#dispatch(box, new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
   }
 
-  async #empty(box: HTMLElement): Promise<boolean> {
+  /**
+   * Empties the box and pastes. Other chats use the same element, so after each wait it
+   * must still be the same chat with the same text.
+   */
+  async #fill(box: HTMLElement, html: string, isHere: () => boolean): Promise<'filled' | 'untouched' | 'failed'> {
     for (let attempt = 0; attempt < 5 && !isEmpty(box); attempt++) {
+      const { text } = contentOf(box);
       box.focus();
       await selectAll(box);
-      if (this.messageBox() !== box) return false;
+      if (this.messageBox() !== box || !isHere() || contentOf(box).text !== text) return attempt === 0 ? 'untouched' : 'failed';
       this.#dispatch(box, new KeyboardEvent('keydown', { key: 'Backspace', code: 'Backspace', keyCode: 8, bubbles: true, cancelable: true }));
     }
-    return isEmpty(box);
+    if (!isEmpty(box)) return 'failed';
+    this.#paste(box, html);
+    return 'filled';
   }
 
   /**
@@ -315,7 +354,9 @@ function contentOf(box: Element): BoxContent {
     return children.flatMap(lines);
   };
 
-  const text = evenOut([...box.children].flatMap(lines).join('\n'));
+  const blocks = [...box.children];
+  if (blocks.some((block) => block.getAttribute('contenteditable') === 'false')) isWhole = false;
+  const text = evenOut(blocks.flatMap(lines).join('\n'));
   return { text, isWhole };
 }
 
@@ -325,7 +366,7 @@ function isEmpty(box: Element): boolean {
 }
 
 function evenOut(text: string): string {
-  return text.replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ').trim();
+  return text.replace(/\r\n?/g, '\n').replace(/[\t\u00a0]/g, ' ').trim();
 }
 
 /** One paragraph per line. Spaces that HTML would drop are made ones that it keeps. */
@@ -337,8 +378,10 @@ function asHtml(text: string): string {
 /** Resolves when the editor has heard of the selection. */
 async function selectAll(box: Element): Promise<void> {
   const document = box.ownerDocument;
+  const selection = document.getSelection()!;
+  const ends = () => [selection.anchorNode, selection.anchorOffset, selection.focusNode, selection.focusOffset];
+  const before = ends();
   await new Promise<void>((resolve) => {
-    // There is no event when everything was selected already.
     const timer = setTimeout(done, SELECTION_LIMIT_MS);
     document.addEventListener('selectionchange', done);
     function done(): void {
@@ -346,7 +389,9 @@ async function selectAll(box: Element): Promise<void> {
       document.removeEventListener('selectionchange', done);
       resolve();
     }
-    document.getSelection()?.selectAllChildren(box);
+    selection.selectAllChildren(box);
+    // Selected already: the editor has heard of it, and no event will come.
+    if (ends().every((end, index) => end === before[index])) done();
   });
 }
 

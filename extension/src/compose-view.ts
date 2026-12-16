@@ -16,7 +16,7 @@ export class ComposeView {
   }
 
   failed(reason: string): void {
-    this.#show(`Gönderilmedi. ${reason}`, 'failed');
+    this.#show(reason, 'failed');
   }
 
   clear(): void {

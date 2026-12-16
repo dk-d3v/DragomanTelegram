@@ -47,7 +47,7 @@ function start(): void {
     connection.request({ type: 'translate', priority: 'incoming', direction: 'toOwner', ...LANGUAGE, context: [], items }),
   );
 
-  new OutgoingInterceptor({
+  const interceptor = new OutgoingInterceptor({
     window,
     page,
     view: new ComposeView(page),
@@ -58,7 +58,8 @@ function start(): void {
       sendKeyNotice = isEnter ? null : { text: "Telegram, mesajı Ctrl+Enter ile gönderecek biçimde ayarlı. Çeviri için Telegram ayarlarından Enter ile göndermeyi seçin." };
       drawNotice();
     },
-  }).attach();
+  });
+  interceptor.attach();
 
   let scanTimer: ReturnType<typeof setTimeout> | undefined;
   const scanSoon = () => {
@@ -66,6 +67,7 @@ function start(): void {
       scanTimer = undefined;
       connection.check();
       translator.scan();
+      interceptor.checkChat();
       drawNotice();
     }, SCAN_DELAY_MS);
   };
