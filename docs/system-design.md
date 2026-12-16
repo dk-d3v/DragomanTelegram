@@ -438,7 +438,8 @@ the reason above the box.
 Sent for real the same day: 19 translated messages to Saved Messages and one to
 the test chat, each exactly once, among them several lines, a link, emoji, a
 typed numbered list with bold text, and Enter with the focus outside the box.
-Nothing was sent and the Turkish text stayed after Escape, with the native host
+After the review three more went to Saved Messages, one of them with 20 lines in
+1.3 seconds. Nothing was sent and the Turkish text stayed after Escape, with the native host
 stopped, when the editor refused the paste, and when the chat was changed during
 the translation. The time limit was checked in unit tests only, and Enter in the
 enlarged box was not tried live.
