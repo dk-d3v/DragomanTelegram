@@ -17,4 +17,4 @@ foreach ($name in 'host.bat', "$hostName.json", 'host.log', 'log.on') {
     if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file }
 }
 Write-Host 'Çeviri programı kaldırıldı.' -ForegroundColor Green
-Write-Host "Eklentiyi de silmek için chrome://extensions sayfasında Telegram Translate'i kaldırın; ayarlarınız ve saklanan çeviriler de silinir."
+Write-Host "Eklentiyi de silmek için chrome://extensions sayfasında Dragoman — Telegram'ı kaldırın; ayarlarınız ve saklanan çeviriler de silinir."

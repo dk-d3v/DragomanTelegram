@@ -30,7 +30,7 @@ keepButtonKeys(window);
 if (location.pathname.startsWith('/a/')) start();
 else if (location.pathname.startsWith('/k/')) {
   whenReady(() => showNotice(page, {
-    text: 'Telegram Translate bu Telegram sürümünde (Web K) çalışmaz.',
+    text: "Dragoman, Telegram'ın bu sürümünde (Web K) çalışmaz.",
     action: { text: "Web A'yı aç", run: () => location.assign('https://web.telegram.org/a/') },
   }));
 }

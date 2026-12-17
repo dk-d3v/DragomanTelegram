@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Telegram Translate",
+  "name": "Dragoman — Telegram",
   "version": "1.0.0",
   "description": "Telegram Web sohbetlerini çevirir.",
   "minimum_chrome_version": "130",

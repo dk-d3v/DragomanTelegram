@@ -1,4 +1,8 @@
-# Telegram Translate
+# Dragoman — Telegram
+
+The project is called Telegram Translate in its folder, its code and the
+registration of its local program (`com.telegramtranslate.host`); Chrome and the
+owner see it as Dragoman — Telegram.
 
 A Chrome extension for one Turkish-speaking user, the owner. In a Telegram Web
 chat that has a language assigned, it shows a Turkish translation under each
