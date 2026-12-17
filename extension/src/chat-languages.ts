@@ -34,6 +34,11 @@ export class ChatLanguages {
     return this.#settings;
   }
 
+  /** True when at least one chat is translated. */
+  get hasAnyLanguage(): boolean {
+    return [...this.#assignments.keys()].some((chatId) => this.languageOf(chatId) !== null);
+  }
+
   /** Null for an unassigned chat, and when the assigned language was deleted. */
   languageOf(chatId: string): Language | null {
     const id = this.#assignments.get(chatId)?.languageId;

@@ -8,9 +8,9 @@ done by the Claude Code command-line program (`claude`) on the owner's
 computer, reached through Chrome Native Messaging and a small Node.js program.
 Message text goes to Anthropic through `claude`; no names of people go with it.
 
-**Status (2026-12-17):** all five phases of the plan are built. Phases 1 to 4
-were checked in the development profile, and phases 1 and 3 also by the owner in
-the everyday Chrome profile. What was not seen on the live page is listed in
+**Status (2026-12-17):** all five phases of the plan are built and were checked
+in the development profile; phases 1 and 3 also by the owner in the everyday
+Chrome profile. What was not seen on the live page is listed in
 [the system design](docs/system-design.md), section 3. `CLAUDE.md` holds the
 working instructions for the coding agent that builds it.
 
@@ -25,7 +25,9 @@ started from a copy of that project's code at commit
 
 - Windows 11 and Google Chrome 130 or newer.
 - Node.js 22 or newer.
-- Claude Code (`claude`), installed and logged in with your Claude plan. Every
+- Claude Code (`claude`), installed with Anthropic's native installer, so that
+  `claude.exe` is in `%USERPROFILE%\.local\bin` or on the PATH, and logged in
+  with your Claude plan. Every
   translation counts against the plan's limits, which Claude Code's other work
   and Tarayıcı Translate share.
 
@@ -34,12 +36,15 @@ started from a copy of that project's code at commit
 1. In the project folder, install the build tools and build:
 
    ```powershell
-   npm ci
+   npm.cmd ci
    ```
 
    ```powershell
-   npm run build
+   npm.cmd run build
    ```
+
+   `npm.cmd` and not `npm`: Windows PowerShell does not run scripts until it is
+   allowed to, and `npm` alone would start one.
 
 2. Register the translation program for Chrome, in your own terminal:
 
@@ -96,23 +101,23 @@ Start with the **Durum** section at the end of the settings page.
 
 | What you see | What to do |
 |---|---|
-| "Çeviri programına ulaşılamıyor" | Run `scripts\install.ps1` again. If it succeeds, reload the Telegram tab. |
-| "Claude Code bu bilgisayarda bulunamadı" | Install Claude Code, then run `scripts\install.ps1` again. |
+| "Çeviri programına ulaşılamıyor" or "ulaşılamadı" | Run `scripts\install.ps1` again. If it succeeds, reload the Telegram tab. |
+| "Claude Code bu bilgisayarda bulunamadı" | Install Claude Code, then press "Yeniden denetle" on the settings page. |
 | "Claude Code'da oturum açın" | Run `claude` in a terminal, log in, then press "Tekrar dene". |
 | "Claude kullanım sınırına ulaşıldı" | Wait for the reset of your plan's limit. Ctrl+Enter still sends without translation. Haiku and fewer earlier messages use less. |
-| "Telegram sayfası değişmiş olabilir" | Telegram changed its page. Until `extension/src/page-adapter.ts` is adapted, Enter sends without translation; the notice names the part that was not found. |
+| "Telegram sayfası değişmiş olabilir" | Telegram changed its page; the notice names the part that was not found. When it is the message box, the send button or the chat itself, Enter sends without translation until `extension/src/page-adapter.ts` is adapted; for other parts Enter still translates. |
 | "Çeviri eklentisi güncellendi" | Reload the Telegram tab. |
 | "Telegram, mesajı Ctrl+Enter ile gönderecek biçimde ayarlı" | In Telegram's settings, choose sending with Enter. |
 | A notice about Web K | Open <https://web.telegram.org/a/>. |
 | No language list in a chat | Reload the tab. |
 
-For a closer look, create an empty file named `log.on` in `dist\host` and reload
-the Telegram tab. The program then writes `host.log` there, with times and
+For a closer look, create an empty file named `log.on` in `dist\host`, close
+every Telegram tab and the settings page, and open Telegram again. The program then writes `host.log` there, with times and
 error codes and without message text. Delete `log.on` to switch it off.
 
 ## Update and removal
 
-After a change of the code: `npm run build`, then the reload arrow of the
+After a change of the code: `npm.cmd run build`, then the reload arrow of the
 extension in `chrome://extensions`, then reload the Telegram tab.
 
 To remove it, run
@@ -126,8 +131,8 @@ settings and stored translations. Tarayıcı Translate is not touched.
 
 ## Development
 
-`npm ci` installs the development packages, `npm test` runs the unit tests and
-`npm run build` writes `dist/extension` and `dist/host`.
+`npm.cmd ci` installs the development packages, `npm.cmd test` runs the unit
+tests and `npm.cmd run build` writes `dist/extension` and `dist/host`.
 
 ## Documents
 

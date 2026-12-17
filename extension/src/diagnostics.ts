@@ -10,9 +10,13 @@ export interface Diagnostics {
   pageProblem: { missing: string[]; at: number } | null;
 }
 
+const DETAIL_LIMIT = 200;
+
 export async function recordError(storage: StorageArea, code: ErrorCode, detail: string): Promise<void> {
   if (code === 'CANCELLED') return;
-  await storage.set({ [LAST_ERROR]: { code, detail, at: Date.now() } });
+  // The text comes from claude and the browser; a short piece names the cause without room for a message.
+  const short = detail.length > DETAIL_LIMIT ? `${detail.slice(0, DETAIL_LIMIT)}…` : detail;
+  await storage.set({ [LAST_ERROR]: { code, detail: short, at: Date.now() } });
 }
 
 export async function recordPageProblem(storage: StorageArea, missing: string[] | null): Promise<void> {

@@ -9,7 +9,7 @@ import { Originals } from './originals.ts';
 import { recordPageProblem } from './diagnostics.ts';
 import { OutgoingInterceptor } from './outgoing-interceptor.ts';
 import { PageCheck } from './page-check.ts';
-import { TelegramPage } from './page-adapter.ts';
+import { isNeededForSending, TelegramPage } from './page-adapter.ts';
 import type { Language } from './settings.ts';
 import { TranslationCache } from './translation-cache.ts';
 import { WorkerConnection } from './worker-connection.ts';
@@ -37,7 +37,9 @@ function start(): void {
   /** A chat without a language needs no word about translating. */
   const drawNotice = () => {
     const forTranslation = currentLanguage() ? (connectionNotice ?? sendKeyNotice ?? limitNotice) : null;
-    showNotice(page, page.openChat() ? (storageNotice ?? (currentLanguage() ? pageNotice : null) ?? forTranslation) : null);
+    // A page notice stands also where the chat itself was not found; a replaced extension comes first.
+    const outdated = connection.isOutdated ? connectionNotice : null;
+    showNotice(page, storageNotice ?? outdated ?? pageNotice ?? (page.openChat() ? forTranslation : null));
   };
 
   const chats = new ChatLanguages(chrome.storage.local, () => scanSoon());
@@ -61,11 +63,18 @@ function start(): void {
   );
 
   const toStatus = { text: 'Durumu göster', run: () => connection.openStatus() };
-  // Only a chat that is translated is checked; another is left alone anyway.
+  // Only a translated chat is checked, known by its address so that a changed page cannot hide it.
   const pageCheck = new PageCheck(
-    () => (currentLanguage() ? page.missingParts() : []),
+    () => {
+      const id = page.addressChatId();
+      const isTranslated = id ? chats.languageOf(id) !== null : chats.hasAnyLanguage;
+      return isTranslated ? page.missingParts() : null;
+    },
     (missing) => {
-      const text = `Telegram sayfası değişmiş olabilir: ${missing?.join(', ')} bulunamadı. Enter'a basarsanız mesaj çevrilmeden gider.`;
+      const effect = missing?.some(isNeededForSending)
+        ? "Enter'a basarsanız mesaj çevrilmeden gider."
+        : 'Gelen mesajların çevirisi eksik kalabilir; Enter yine çevirip gönderir.';
+      const text = `Telegram sayfası değişmiş olabilir: ${missing?.join(', ')} bulunamadı. ${effect}`;
       pageNotice = missing && { text, action: toStatus };
       recordPageProblem(chrome.storage.local, missing).catch(() => {});
       drawNotice();
@@ -95,8 +104,8 @@ function start(): void {
     window,
     page,
     view: new ComposeView(page),
-    // While a part of the page is missing, Enter is left to Telegram, and the notice says so.
-    language: () => (pageCheck.problem ? null : currentLanguage()),
+    // While a part that sending needs is missing, Enter is left to Telegram, and the notice says so.
+    language: () => (pageCheck.problem?.some(isNeededForSending) ? null : currentLanguage()),
     context: () => page.contextBefore(null, chats.settings.contextSize),
     translate: (text, language, context, signal) =>
       connection.request({ type: 'translate', priority: 'outgoing', direction: 'toPartner', ...wording(language), context, items: [{ key: 'box', text }] }, signal),

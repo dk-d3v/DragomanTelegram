@@ -18,7 +18,7 @@ let done: Promise<void>;
 let replies: any[];
 let wake: () => void;
 
-function start(options: { command?: string | null; timeoutMs?: number; startDelayMs?: number } = {}) {
+function start(options: { command?: string | null; findCommand?: () => string | null; timeoutMs?: number; startDelayMs?: number } = {}) {
   input = new PassThrough();
   const output = new PassThrough();
   const decoder = new FrameDecoder();
@@ -27,6 +27,7 @@ function start(options: { command?: string | null; timeoutMs?: number; startDela
   output.on('data', (chunk) => { replies.push(...decoder.push(chunk)); wake(); });
   engine = new ClaudeEngine({
     command: options.command === undefined ? process.execPath : options.command,
+    findCommand: options.findCommand,
     leadingArgs: [fake],
     env: { ...process.env, FAKE_CLAUDE_DIR: dir, FAKE_START_DELAY_MS: String(options.startDelayMs ?? 0), ANTHROPIC_API_KEY: 'secret' },
     timeLimitsMs: { outgoing: options.timeoutMs ?? 10_000, incoming: options.timeoutMs ?? 10_000 },
@@ -123,6 +124,16 @@ test('a missing claude program is reported', async () => {
   send(request('1', 'a')); send({ id: 's', type: 'status' });
   expect(await reply('1')).toMatchObject({ type: 'error', code: 'CLAUDE_NOT_FOUND' });
   expect(await reply('s')).toMatchObject({ type: 'status', claudeVersion: null, loggedIn: false });
+});
+
+test('claude installed while the host runs is found at the next request', async () => {
+  let installed = false;
+  start({ command: null, findCommand: () => (installed ? process.execPath : null) });
+  send(request('1', 'a'));
+  expect(await reply('1')).toMatchObject({ type: 'error', code: 'CLAUDE_NOT_FOUND' });
+  installed = true;
+  send(request('2', 'fine'));
+  expect(await reply('2')).toMatchObject({ type: 'result' });
 });
 
 test('an invalid request is answered with BAD_REQUEST and its id', async () => {

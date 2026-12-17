@@ -27,7 +27,9 @@ if ($LASTEXITCODE -ne 0) { Stop-Install 'Eklentinin kimliği okunamadı.' }
 
 # Chrome on Windows starts a .bat or .exe, not a Node.js script.
 $launcher = Join-Path $hostDir 'host.bat'
-$oem = [Text.Encoding]::GetEncoding([Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage)
+# Chrome starts the batch file without a console, so cmd reads it in the system's OEM code page,
+# which can differ from the one of the user's formats.
+$oem = [Text.Encoding]::GetEncoding([int](Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Nls\CodePage').OEMCP)
 [IO.File]::WriteAllText($launcher, "@echo off`r`n`"$node`" `"%~dp0host.mjs`"`r`n", $oem)
 
 $hostManifest = Join-Path $hostDir "$hostName.json"

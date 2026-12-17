@@ -84,6 +84,17 @@ const MENTION_NAME = '[data-node-view-content]';
 const MENTION_LINK = 'a[href^="tg://user?id="]';
 const EDITOR_HELPERS = '.ProseMirror-trailingBreak, .ProseMirror-separator';
 const NO_COMPOSER = '.middle-column-footer.no-composer';
+/** The bubble of a message that has text, as Telegram marks it. */
+const TEXT_BUBBLE = '.message-content.text';
+/** A chat, or a topic of it; other views such as pinned or scheduled messages have lists of their own. */
+const PLAIN_VIEW = /^#-?\d+(?:_-?\d+)?$/;
+/** Parts without which a translated message cannot be put in the box and sent. */
+const PARTS_FOR_SENDING = new Set(['açık sohbet', 'sohbet adresi', 'mesaj kutusu', 'gönder düğmesi']);
+
+/** True for a missing part without which Enter cannot translate and send safely. */
+export function isNeededForSending(part: string): boolean {
+  return PARTS_FOR_SENDING.has(part);
+}
 const OTHER_FIELD = 'input, textarea, select, [contenteditable="true"]';
 
 const SELECTION_LIMIT_MS = 200;
@@ -125,6 +136,11 @@ export class TelegramPage {
 
   constructor(document: Document) {
     this.#document = document;
+  }
+
+  /** The id of the chat named by the address, read without the page, so that it is known when the page changed. */
+  addressChatId(): string | null {
+    return /^#(-?\d+)(?:_.*)?$/.exec(this.#document.location.hash)?.[1] ?? null;
   }
 
   openChat(): OpenChat | null {
@@ -334,7 +350,12 @@ export class TelegramPage {
    * owner cannot write, are in order.
    */
   missingParts(): string[] {
-    if (!/^#-?\d+/.test(this.#document.location.hash)) return [];
+    const { hash } = this.#document.location;
+    if (!this.addressChatId()) {
+      // An address that no longer names a chat by its number, while a chat is on screen.
+      return hash.length > 1 && this.#document.querySelector(BOX) ? ['sohbet adresi'] : [];
+    }
+    if (!PLAIN_VIEW.test(hash)) return [];
     const chat = this.#chat();
     if (!chat) return ['açık sohbet'];
     const missing: string[] = [];
@@ -356,7 +377,11 @@ export class TelegramPage {
     const bubbles = messages.filter((message) => message.classList.contains('Message'));
     // Ten, so that a run of photos or stickers without text raises no alarm.
     if (bubbles.length >= 10 && !bubbles.some((message) => message.querySelector(CONTENT))) missing.push('mesajların içeriği');
-    else if (bubbles.length >= 10 && !bubbles.some((message) => message.querySelector(TEXT))) missing.push('mesajların metni');
+    else {
+      // Only bubbles that Telegram itself marks as holding text are expected to show it.
+      const withText = bubbles.filter((message) => message.querySelector(TEXT_BUBBLE));
+      if (withText.length >= 3 && !withText.some((message) => message.querySelector(TEXT))) missing.push('mesajların metni');
+    }
     return missing;
   }
 

@@ -18,8 +18,11 @@ export async function openStatusPanel(
 
   async function check(): Promise<void> {
     button.setAttribute('aria-busy', 'true');
+    button.disabled = true;
     for (const id of ['status-host', 'status-claude', 'status-login']) show(id, 'Denetleniyor…');
-    const [answer, { lastError, pageProblem }] = await Promise.all([askHost(), loadDiagnostics(storage)]);
+    const answer = await askHost();
+    // Read after the answer, so that an error the check itself caused is shown.
+    const { lastError, pageProblem } = await loadDiagnostics(storage);
 
     if (answer.type === 'status') {
       show('status-host', `Çalışıyor (sürüm ${answer.hostVersion})`);
@@ -34,6 +37,7 @@ export async function openStatusPanel(
     show('status-page', pageProblem ? `Bulunamayan: ${pageProblem.missing.join(', ')} (${time(pageProblem.at)})` : 'Sorun görülmedi');
     show('status-error', lastError ? [PROBLEMS[lastError.code], lastError.detail, `(${time(lastError.at)})`].filter(Boolean).join(' ') : 'Yok');
     button.removeAttribute('aria-busy');
+    button.disabled = false;
   }
 
   button.addEventListener('click', () => void check());

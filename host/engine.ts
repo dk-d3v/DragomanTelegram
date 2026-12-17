@@ -12,6 +12,8 @@ export const TIME_LIMITS_MS: Record<Priority, number> = { outgoing: 20_000, inco
 export interface ClaudeOptions {
   /** Path of the claude program, or null when it was not found. */
   command: string | null;
+  /** Looks for claude again while it was not found, so that installing it needs no restart. */
+  findCommand?: () => string | null;
   leadingArgs?: string[];
   env: NodeJS.ProcessEnv;
   timeLimitsMs: Record<Priority, number>;
@@ -38,9 +40,11 @@ export class ClaudeEngine {
   readonly #lanes: Record<Priority, Lane>;
   readonly #jobs = new Map<string, Job>();
   #closed = false;
+  #command: string | null;
 
   constructor(options: ClaudeOptions) {
     this.#options = options;
+    this.#command = options.command;
     this.#env = workerEnvironment(options.env);
     const lane = (): Lane => ({ slot: new WorkerSlot((model) => this.#startWorker(model)), queue: Promise.resolve() });
     this.#lanes = { outgoing: lane(), incoming: lane() };
@@ -52,7 +56,7 @@ export class ClaudeEngine {
 
   /** Starts the workers ahead of the first request, which would otherwise wait for one. */
   warmUp(model: string): void {
-    if (this.#options.command === null) return;
+    if (this.#findCommand() === null) return;
     for (const { slot } of Object.values(this.#lanes)) slot.warmUp(model);
   }
 
@@ -113,14 +117,21 @@ export class ClaudeEngine {
     }
   }
 
+  #findCommand(): string | null {
+    this.#command ??= this.#options.findCommand?.() ?? null;
+    return this.#command;
+  }
+
   #startWorker(model: string): Worker {
-    const { command, leadingArgs = [] } = this.#options;
+    const command = this.#findCommand();
+    const { leadingArgs = [] } = this.#options;
     if (command === null) throw new EngineError('CLAUDE_NOT_FOUND', 'claude.exe was not found on this computer.');
     return new Worker(command, leadingArgs, model, this.#env);
   }
 
   #output(args: string[]): Promise<string> {
-    const { command, leadingArgs = [] } = this.#options;
+    const command = this.#findCommand();
+    const { leadingArgs = [] } = this.#options;
     if (command === null) return Promise.resolve('');
     return new Promise((resolve) => {
       execFile(command, [...leadingArgs, ...args], { env: this.#env, windowsHide: true, timeout: 15_000 },

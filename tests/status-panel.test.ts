@@ -64,6 +64,31 @@ test('the page part is named for Telegram, and nothing on the page names WhatsAp
   expect(document.body.textContent).not.toMatch(/WhatsApp/i);
 });
 
+test('an error that the check itself causes is shown at once', async () => {
+  answer = { id: 's', type: 'error', code: 'HOST_UNREACHABLE', message: '' };
+  await openStatusPanel(document, storage, async () => {
+    await recordError(storage, 'HOST_UNREACHABLE', 'Specified native messaging host not found.');
+    return answer;
+  });
+  expect(text('status-error')).toContain('Specified native messaging host not found.');
+});
+
+test('a long error text is cut, since it comes from claude and could hold anything', async () => {
+  await recordError(storage, 'BAD_OUTPUT', 'x'.repeat(5000));
+  expect(((storage.data.get('lastError') as { detail: string }).detail).length).toBeLessThanOrEqual(201);
+});
+
+test('the button cannot start a second check while one runs', async () => {
+  let release = () => {};
+  const done = openStatusPanel(document, storage, () => new Promise((resolve) => { asked++; release = () => resolve(ok); }));
+  const button = document.getElementById('status-check') as HTMLButtonElement;
+  expect(button.disabled).toBe(true);
+  button.click();
+  release(); await done;
+  expect(asked).toBe(1);
+  expect(button.disabled).toBe(false);
+});
+
 test('a cancelled translation is not an error', async () => {
   await recordError(storage, 'CANCELLED', '');
   expect(storage.data.size).toBe(0);

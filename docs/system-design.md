@@ -519,7 +519,7 @@ text as it is.
 The interceptor lets a key through unchanged, and translates nothing, when any
 of these holds (F2, F14):
 
-- The chat has no chat language, or the page self-check has failed.
+- The chat has no chat language, or the page self-check misses a part that sending needs.
 - The send button is in a state other than `send` (editing, scheduling, forwarding, recording).
 - The focus is not in the message box, for example in the caption box of a file (`#editable-message-text-modal`) or in the search field.
 - A list is open in which Enter picks an entry, and the list takes the key (member names after `@`, emoji after `:`, bot commands after `/`).
@@ -573,6 +573,16 @@ photos or stickers raises no alarm. The translation of a message with hidden
 text (a spoiler) stays blurred until the owner shows it; this was not seen on
 the live page.
 
+After the review of phase 5, also on the live page: with the chat's own
+selector broken, the warning "açık sohbet bulunamadı" stood at the top of the
+page and Enter went to Telegram; with only the text selector broken, the
+warning said that incoming translation may be incomplete and Enter still
+translated the box (the send was held back on the page). Every text bubble in
+the test chat carries Telegram's `text` class; photo, sticker and emoji-only
+bubbles do not, by Telegram's source (`buildContentClassName`); polls and
+venues do, without text. The pinned and scheduled views were not opened on the
+live page; their hash forms come from the review.
+
 No request names anyone. Every request hides the people it mentions: mentions in
 the box, mentions in the messages of the context and of incoming items (marked
 by Telegram with `data-entity-type` `MessageEntityMention` or
@@ -593,14 +603,32 @@ have passed and a single such message is left does the order decide.
 ### Page self-check
 
 After every change of the page, in a chat with a language, the page adapter
-verifies that it can find the chat id in the address, the chat header, the
-message list, the messages with their id and text, the message box and the send
-button. When one stays missing for 3 seconds, the extension stops intercepting
-Enter in that tab, shows a small warning in the chat header, and records which
-part failed for the status panel. A change in Telegram's page can then make the
-extension stop working, but it cannot make it send untranslated or wrong text.
-A channel in which the owner cannot write has no message box; that is not a
-failure, and how the adapter tells the two cases apart is recorded in phase 1.
+verifies that it can find the chat id in the address, the chat itself, the chat
+header, the message list, the messages with their id, the text of bubbles that
+Telegram marks as holding text, the message box and the send button. Whether a
+chat has a language is decided from the id in the address alone, so that a
+page on which the chat itself is not found is still checked; an address that
+names no chat by its number is reported while a message box is on screen and
+any chat has a language. When a part stays missing for 3 seconds, the extension
+shows a warning in the chat header that names it, and records it for the status
+panel. The warning goes away when the part is found again.
+
+The parts are of two kinds. Without the chat, its address, the message box or
+the send button, a translated message cannot be put in the box and sent safely:
+then the extension stops intercepting Enter in that tab, and the warning says
+that Enter now sends without translation. Without the header, the list or the
+text of the messages, incoming translation suffers but sending does not: the
+warning says so and Enter keeps translating. A change in Telegram's page can
+make the extension stop working, but it cannot make it send wrong text, and
+it does not send the owner's Turkish without a warning in the chat that says so.
+
+A channel in which the owner cannot write has no message box, a chat that is
+loading or empty has no messages, a run of photos or stickers has no text, and
+the views of pinned and scheduled messages have lists of their own: none of
+these is a failure. A check of the content of messages waits for ten bubbles;
+a check of their text needs three bubbles that Telegram marks as text. Leaving
+a translated chat keeps a recorded problem until a translated chat is seen in
+order again.
 
 The elements the extension adds to the page (the translation under a message,
 the chat language control, the warning) can be removed when Web A redraws that
@@ -628,7 +656,7 @@ Failure cases and the response:
 | Extension reloaded while a Telegram tab is open | The content script in the open tab notices that its extension is gone and asks for a page reload. Until then Enter sends nothing and says so; letting it through would send the Turkish text. |
 | Worker hangs | Request times out; the worker is killed and replaced. |
 | Usage limit reached | `USAGE_LIMIT` shown once in the chat header, not on every message. The owner can still send with Ctrl+Enter. |
-| Telegram page changed | Page self-check disables the extension in that tab and names the missing part. |
+| Telegram page changed | Page self-check names the missing part in the chat; Enter is left to Telegram only while a part needed for sending is missing. |
 | The page is Web K | The extension shows one notice with a link to Web A and changes nothing. |
 | Chat switched while a translation is running | An incoming result is cached and drawn only if its message is still on the page. An outgoing result is discarded and the Turkish text is restored in the box of the chat it was typed in, or dropped with a notice if that is not possible. |
 | The sent message never gets a final id (Telegram could not send it) | The remembered Turkish original is dropped after the message shows a send error or after 60 seconds. |
