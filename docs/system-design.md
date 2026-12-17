@@ -559,6 +559,20 @@ an edited incoming message being translated again (unit tests only; the owner
 chose to skip the live check), and a clear difference made by the context (see
 section 6). A channel in which the owner cannot write was not tried live.
 
+Phase 5 on the live page, 2026-12-17: with one selector of the page adapter
+renamed on purpose (the chat header's buttons), the test chat showed "Telegram
+sayfası değişmiş olabilir: sohbet başlığı bulunamadı. Enter'a basarsanız mesaj
+çevrilmeden gider." within three seconds, Enter went to Telegram untouched, the
+translations under the messages stayed, and "Durumu göster" opened the status
+panel, which named the part with its time. With the selector back the notice
+went away. `uninstall.ps1` removed this project's registry entry and files and
+left Tarayıcı Translate's entry in place; `install.ps1` put it back. The status
+panel passed the accessibility audit with a score of 100. A check of the page
+needs ten message bubbles before it judges their content, so that a run of
+photos or stickers raises no alarm. The translation of a message with hidden
+text (a spoiler) stays blurred until the owner shows it; this was not seen on
+the live page.
+
 No request names anyone. Every request hides the people it mentions: mentions in
 the box, mentions in the messages of the context and of incoming items (marked
 by Telegram with `data-entity-type` `MessageEntityMention` or
