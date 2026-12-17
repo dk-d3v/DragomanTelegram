@@ -21,11 +21,14 @@ appendFileSync(join(dir, 'starts.jsonl'), JSON.stringify({ args, env: Object.key
 const emit = (message) => process.stdout.write(JSON.stringify(message) + '\n');
 const result = (text, isError = false) => emit({ type: 'result', subtype: 'success', is_error: isError, result: text });
 
+// A real translation never repeats a text of several words; the host rejects one that does.
+const translated = (text) => (/[\s_]/.test(text) ? [...text].reverse().join('') : text);
+
 createInterface({ input: process.stdin }).on('line', (line) => setTimeout(() => {
   const request = JSON.parse(JSON.parse(line).message.content);
   const text = request.items[0].text;
   emit({ type: 'system', subtype: 'init' });
-  const good = JSON.stringify({ items: request.items.map((i) => ({ key: i.key, text: `[${request.translateInto === 'Türkçe' ? 'toOwner' : 'toPartner'}] ${i.text}` })) });
+  const good = JSON.stringify({ items: request.items.map((i) => ({ key: i.key, text: `[${request.translateInto === 'Türkçe' ? 'toOwner' : 'toPartner'}] ${translated(i.text)}` })) });
 
   if (text === 'CRASH') process.exit(3);
   if (text === 'HANG') return;

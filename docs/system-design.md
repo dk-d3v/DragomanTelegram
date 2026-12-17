@@ -631,6 +631,17 @@ message shows it, also after a reload. The order decides only once, at the end
 of the first 10 seconds. Checked in the development profile: the original
 appeared at 0.76 s under the temporary id and was stored under the final id.
 
+Found by the owner on 2026-12-17: an outgoing "ne olduki ?" was sent as "What
+happened? (ne olduki? — "ne oldu ki?", a casual way of asking what's going on)",
+the model's note on a typo reaching the partner. The fixed prompt now says that
+the text is only the translation, without notes, parentheses, alternatives or the
+original wording, and that typos and slang are translated by their most likely
+meaning without saying so. The host also rejects, as `BAD_OUTPUT`, a translation
+that repeats its whole source of two or more words, or of one word next to "(",
+")" or "=", and asks once more; a second such answer is not sent. Checked live
+with Opus: "ne olduki ?", "naber", "nbr kanka nasılsn ya" and "yarn bulusak mı"
+became plain translations (the send was held back).
+
 No request names anyone. Every request hides the people it mentions: mentions in
 the box, mentions in the messages of the context and of incoming items (marked
 by Telegram with `data-entity-type` `MessageEntityMention` or

@@ -86,6 +86,24 @@ describe('answer check', () => {
   ])('rejects %s', (_name, text) => {
     expect(parseAnswer(text, items)).toBeNull();
   });
+
+  const answer = (text: string) => JSON.stringify({ items: [{ key: 'a', text }] });
+  test.each([
+    ['ne olduki ?', 'What happened? (ne olduki? — "ne oldu ki?", a casual way of asking what\'s going on)'],
+    ['naber', 'What\'s up? (naber = what\'s up)'],
+    ['Whats the problem', 'Sorun ne? (Whats the problem)'],
+  ])('rejects a translation of "%s" that repeats it with an explanation', (source, text) => {
+    expect(parseAnswer(answer(text), [{ key: 'a', text: source }])).toBeNull();
+  });
+  test.each([
+    ['Fenerbahçe', 'Fenerbahçe'],
+    ['ok 👍', 'OK 👍'],
+    ['ne', 'anyone? no, what'],
+    ['@member1 naber', 'what\'s up @member1'],
+    ['iPhone 15 Pro var mı?', 'Do you have the iPhone 15 Pro?'],
+  ])('accepts "%s" translated as "%s"', (source, text) => {
+    expect(parseAnswer(answer(text), [{ key: 'a', text: source }])).toEqual([{ key: 'a', text }]);
+  });
 });
 
 test('every request names the language to translate into', () => {
