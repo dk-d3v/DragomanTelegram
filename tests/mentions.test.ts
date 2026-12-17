@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest';
-import { hideMentions, shown, type BoxPart } from '../extension/src/mentions.ts';
+import { describe, expect, test } from 'vitest';
+import { hideMentions, MentionMask, shown, type BoxPart } from '../extension/src/mentions.ts';
 
 const ann = { name: '@Ann Lee' };
 const bob = { name: '@Bob' };
@@ -34,4 +34,23 @@ test('a typed text that looks like a placeholder is not taken for a mention', ()
   const { text, restore } = hideMentions(parts);
   expect(text).toBe('@member1 @member2');
   expect(shown(restore('@member2 @member1')!)).toBe('@Ann Lee @member1');
+});
+
+describe('masking names in a request', () => {
+  test('mentioned names and @user names become numbers, the same name always the same number', () => {
+    const mask = new MentionMask();
+    expect(mask.hide('Ask Ann Lee and @bob_k, then Ann Lee again', ['Ann Lee'])).toBe('Ask @member1 and @member2, then @member1 again');
+    expect(mask.hide('@bob_k said hi', [])).toBe('@member2 said hi');
+    expect(mask.show('@member2 and @member1 agree')).toBe('@bob_k and Ann Lee agree');
+  });
+
+  test('numbers already used in the box are skipped, and placeholders are not taken for names', () => {
+    const mask = new MentionMask(2);
+    expect(mask.hide('@member1 met @deniz_haber', [])).toBe('@member1 met @member3');
+  });
+
+  test('short words after "@" and e-mail addresses are left alone', () => {
+    const mask = new MentionMask();
+    expect(mask.hide('meet @ 5, mail me@example.com, @abc', [])).toBe('meet @ 5, mail me@example.com, @abc');
+  });
 });

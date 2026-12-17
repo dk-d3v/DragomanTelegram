@@ -81,15 +81,14 @@ function start(): void {
     page,
     view: new ComposeView(page),
     language: currentLanguage,
-    translate: (text, language, signal) => {
-      const context = page.contextBefore(null, chats.settings.contextSize);
-      return connection.request({ type: 'translate', priority: 'outgoing', direction: 'toPartner', ...wording(language), context, items: [{ key: 'box', text }] }, signal);
-    },
+    context: () => page.contextBefore(null, chats.settings.contextSize),
+    translate: (text, language, context, signal) =>
+      connection.request({ type: 'translate', priority: 'outgoing', direction: 'toPartner', ...wording(language), context, items: [{ key: 'box', text }] }, signal),
     onSendKey: (isEnter) => {
       sendKeyNotice = isEnter ? null : { text: 'Telegram, mesajı Ctrl+Enter ile gönderecek biçimde ayarlı. Çeviri için Telegram ayarlarından Enter ile göndermeyi seçin.' };
       drawNotice();
     },
-    onSent: (chatId, translation, original) => originals.sent(chatId, translation, original),
+    onSending: (chatId, translation, original) => originals.expect(chatId, translation, original),
   });
   interceptor.attach();
 

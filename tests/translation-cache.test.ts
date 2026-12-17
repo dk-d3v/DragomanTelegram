@@ -74,13 +74,13 @@ test('nothing is removed up to the limit', async () => {
   expect(storage.data.size).toBe(10);
 });
 
-test('a translation that another build stored under the same key is not taken for one of this build', async () => {
+test('a translation or an original that another build stored under the same keys is not taken for one of this build', async () => {
   storage.data.set('tr:7:1', { text: 'Merhaba (Codex)', languageId: 'en', source: '5-1gqzmv7', at: 1 });
   storage.data.set('orig:7:2', { text: 'Selam', at: 1 });
   const cache = open();
   cache.need(['7:1', '7:2']); await tick();
   expect(cache.translation('7:1', 'Hello')).toBeNull();
-  expect(cache.original('7:2')).toBe('Selam');
+  expect(cache.original('7:2')).toBeNull();
   cache.putTranslation('7:1', 'Hello', 'Merhaba', 'en'); await tick();
   expect(storage.data.get('tr:7:1')).toMatchObject({ text: 'Merhaba', engine: 'claude' });
 });

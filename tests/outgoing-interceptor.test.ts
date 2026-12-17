@@ -12,7 +12,7 @@ installClipboard();
 keepButtonKeys(window);
 let editor: FakeEditor;
 let interceptor: OutgoingInterceptor;
-let requests: { text: string; signal: AbortSignal }[];
+let requests: { text: string; signal: AbortSignal; context: { text: string }[] }[];
 let answer: (response: HostResponse) => void;
 let enabled: boolean;
 let used: string[];
@@ -34,13 +34,17 @@ beforeEach(() => {
   interceptor = new OutgoingInterceptor({
     window, page, view: new ComposeView(page),
     language: () => (enabled ? { id: 'en', name: 'İngilizce', prompt: 'p' } : null),
-    translate: (text, language, signal) => {
+    context: () => [{ from: 'partner', text: 'Did Ann Lee and @bob_k come?', mentions: ['Ann Lee'] }],
+    translate: (text, language, context, signal) => {
       used.push(language.name);
-      requests.push({ text, signal });
+      requests.push({ text, signal, context });
       return new Promise((resolve) => { answer = resolve; });
     },
     onSendKey: (isEnter) => { wrongKey = !isEnter; },
-    onSent: (chatId, translation, original) => { sentPairs.push([chatId, translation, original]); },
+    onSending: (chatId, translation, original) => {
+      sentPairs.push([chatId, translation, original]);
+      return () => { sentPairs.pop(); };
+    },
     answerLimitMs: 300,
   });
   interceptor.attach();
@@ -258,6 +262,15 @@ test('mentioned members stay mentioned, and the translator learns neither their 
   expect(editor.sent).toEqual(['Bring the cake, Ann Lee']);
   expect(mentions).toEqual(['111:Ann Lee']);
   expect(sentPairs).toEqual([['1000001', 'Bring the cake, Ann Lee', 'Ann Lee pastayı getir']]);
+});
+
+test('names in the context and user names typed as text reach the translator as numbers only', async () => {
+  editor.setHtml(`<p>${ann} ve @deniz_haber gelsin</p>`);
+  editor.press('Enter');
+  expect(requests[0]!.text).toBe('@member1 ve @member2 gelsin');
+  expect(requests[0]!.context).toEqual([{ from: 'partner', text: 'Did @member3 and @member4 come?' }]);
+  answer(ok('Let @member1 and @member2 come')); await pause(400);
+  expect(editor.sent).toEqual(['Let Ann Lee and @deniz_haber come']);
 });
 
 test('a translation that lost a mention, or has it twice, is not sent and the Turkish text keeps its mentions', async () => {

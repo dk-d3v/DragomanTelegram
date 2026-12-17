@@ -45,3 +45,46 @@ export function hideMentions(parts: BoxPart[]): Hidden {
   };
   return { text: text.trim(), restore };
 }
+
+/** A Telegram user name after "@": 5 to 32 letters, digits or underscores, starting with a letter. */
+const USER_NAME = /(?<![\w@.])@([A-Za-z][A-Za-z0-9_]{4,31})(?![\w@])/g;
+const PLACEHOLDER = /@member\d+/g;
+
+/**
+ * Hides the people named in one request from the translator: mentions in messages and
+ * user names typed as text become "@memberN", the same name always the same number.
+ */
+export class MentionMask {
+  readonly #numbers = new Map<string, string>();
+  readonly #names = new Map<string, string>();
+  #next: number;
+
+  /** `used` placeholders are taken already, by the mentions of the message box. */
+  constructor(used = 0) {
+    this.#next = used + 1;
+  }
+
+  /** `names` are the mentions Telegram marked in the text. */
+  hide(text: string, names: string[]): string {
+    let hidden = text;
+    for (const name of [...new Set(names)].filter(Boolean).sort((a, b) => b.length - a.length)) {
+      hidden = hidden.split(name).join(this.#placeholder(name));
+    }
+    return hidden.replace(USER_NAME, (match) => (/^@member\d+$/.test(match) ? match : this.#placeholder(match)));
+  }
+
+  /** Puts the names back into a translation. */
+  show(text: string): string {
+    return text.replace(PLACEHOLDER, (placeholder) => this.#names.get(placeholder) ?? placeholder);
+  }
+
+  #placeholder(name: string): string {
+    let placeholder = this.#numbers.get(name);
+    if (!placeholder) {
+      placeholder = `@member${this.#next++}`;
+      this.#numbers.set(name, placeholder);
+      this.#names.set(placeholder, name);
+    }
+    return placeholder;
+  }
+}

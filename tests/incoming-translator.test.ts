@@ -3,9 +3,10 @@ import { IncomingTranslator, type MessageState } from '../extension/src/incoming
 import type { Language } from '../extension/src/settings.ts';
 import { TranslationCache } from '../extension/src/translation-cache.ts';
 import type { ContextMessage, HostResponse, TranslationItem } from '../shared/protocol.ts';
+// ContextMessage is the type of what reaches the translator.
 import { FakeStorage } from './fake-storage.ts';
 
-interface Row { id: string; author?: 'partner' | 'owner'; text?: string | null }
+interface Row { id: string; author?: 'partner' | 'owner'; text?: string | null; mentions?: string[] }
 
 const english: Language = { id: 'en', name: 'İngilizce', prompt: 'p' };
 let chat: string | null;
@@ -33,10 +34,10 @@ function start(): void {
     messageIds: () => rows?.map(({ id }) => id) ?? null,
     readMessage: (id: string) => {
       const row = rows?.find((entry) => entry.id === id);
-      return row ? { author: row.author ?? 'partner' as const, text: row.text === undefined ? `text ${id}` : row.text } : null;
+      return row ? { author: row.author ?? 'partner' as const, text: row.text === undefined ? `text ${id}` : row.text, mentions: row.mentions ?? [] } : null;
     },
-    contextBefore: (id: string | null, size: number): ContextMessage[] =>
-      size === 0 ? [] : [{ from: 'partner', text: `before ${id}` }],
+    contextBefore: (id: string | null, size: number) =>
+      size === 0 ? [] : [{ from: 'partner' as const, text: `before ${id} with Ann Lee`, mentions: ['Ann Lee'] }],
   };
   const messageView = {
     draw: (id: string, state: MessageState, act: () => void) => { drawn.push({ chat, id, state, act }); },
@@ -110,7 +111,7 @@ test('a translation stored for one chat is not used for the same message number 
 test('each request carries the context before its messages, and none with the context size 0', async () => {
   await open('7', range(1, 1));
   await show(...range(1, 2));
-  expect(sent.at(-1)!.context).toEqual([{ from: 'partner', text: 'before 2' }]);
+  expect(sent.at(-1)!.context).toEqual([{ from: 'partner', text: 'before 2 with @member1' }]);
   contextSize = 0;
   await show(...range(1, 3));
   expect(sent.at(-1)!.context).toEqual([]);
@@ -201,6 +202,25 @@ test('a chat that Telegram is still loading has nothing to translate yet', async
   expect(sent).toEqual([]);
   await show(...range(1, 2));
   expect(texts()).toEqual([['text 1', 'text 2']]);
+});
+
+test('names of mentioned people reach the translator as numbers only, and come back in the translation', async () => {
+  answer = (items) => ({ id: 'r', type: 'result', ms: 1, items: items.map(({ key, text }) => ({ key, text: `TR ${text}` })) });
+  await open('7', [{ id: '1' }]);
+  await show({ id: '1' }, { id: '2', text: 'Ann Lee and @bob_k come too', mentions: ['Ann Lee', '@bob_k'] });
+  const request = JSON.stringify(sent.at(-1));
+  expect(request).not.toMatch(/Ann|bob_k/);
+  expect(sent.at(-1)!.items[0]!.text).toBe('@member1 and @member2 come too');
+  expect(last('2')).toEqual({ status: 'done', text: 'TR Ann Lee and @bob_k come too' });
+});
+
+test('one request never mixes two chats, which have different context', async () => {
+  await open('7', [{ id: '1' }]);
+  drawn.findLast((entry) => entry.id === '1')!.act(); // "Translate again" in chat 7, and at once chat 8 is opened.
+  chat = '8'; view = '8'; rows = [{ id: '5' }];
+  translator.scan();
+  await passTime(200);
+  expect(sent.slice(1).map(({ items, context }) => [items.length, context[0]!.text])).toEqual([[1, 'before 1 with @member1'], [1, 'before 5 with @member1']]);
 });
 
 test('requests carry no chat or message id', async () => {

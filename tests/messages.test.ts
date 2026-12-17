@@ -20,11 +20,11 @@ describe('reading messages', () => {
   });
 
   test('reads the text without the time', () => {
-    expect(page.readMessage('102')).toEqual({ author: 'partner', text: 'The first text' });
+    expect(page.readMessage('102')).toEqual({ author: 'partner', text: 'The first text', mentions: [] });
   });
 
   test('a service message has no text, and an unknown id no message', () => {
-    expect(page.readMessage('101')).toEqual({ author: 'partner', text: null });
+    expect(page.readMessage('101')).toEqual({ author: 'partner', text: null, mentions: [] });
     expect(page.readMessage('999')).toBeNull();
   });
 
@@ -65,6 +65,15 @@ describe('reading messages', () => {
     expect(page.readMessage('103')!.author).toBe('owner');
   });
 
+  test('the names of mentions in a message are reported, by the marks Telegram gives them', () => {
+    query('#message-103 .text-content').firstChild!.replaceWith('Ask ', Object.assign(document.createElement('a'), { textContent: 'Ann Lee' }), ' and ', Object.assign(document.createElement('a'), { textContent: '@bob_k' }), ' now');
+    const [name, user] = [...document.querySelectorAll('#message-103 .text-content a')];
+    name!.setAttribute('data-entity-type', 'MessageEntityMentionName');
+    user!.setAttribute('data-entity-type', 'MessageEntityMention');
+    expect(page.readMessage('103')).toEqual({ author: 'partner', text: 'Ask Ann Lee and @bob_k now', mentions: ['Ann Lee', '@bob_k'] });
+    expect(page.contextBefore('104', 1)).toEqual([{ from: 'partner', text: 'Ask Ann Lee and @bob_k now', mentions: ['Ann Lee', '@bob_k'] }]);
+  });
+
   test('emoji images, line breaks and reactions', () => {
     const text = query('#message-103 .text-content');
     text.innerHTML = 'Hi <img src="" class="emoji emoji-small opacity-transition slow shown open" alt="✅" draggable="false"><br>there<div class="Reactions">3</div>' + text.querySelector('.MessageMeta')!.outerHTML;
@@ -81,7 +90,8 @@ describe('context', () => {
   test('is the last messages with text, oldest first, with their author, and no names', () => {
     query('#message-103').classList.add('own');
     expect(page.contextBefore(null, 5)).toEqual([
-      { from: 'partner', text: 'The first text' }, { from: 'owner', text: 'The second text' }, { from: 'partner', text: 'The third text' },
+      { from: 'partner', text: 'The first text', mentions: [] }, { from: 'owner', text: 'The second text', mentions: [] },
+      { from: 'partner', text: 'The third text', mentions: [] },
     ]);
   });
 

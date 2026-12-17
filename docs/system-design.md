@@ -334,8 +334,8 @@ All data is in `chrome.storage.local` on the owner's computer
 |---|---|
 | `settings` | `{ model, contextSize, languages: [ { id, name, prompt } ] }` |
 | `chat:<chat id>` | `{ languageId, title }`. Absent for an unassigned chat. |
-| `tr:<chat id>:<message id>` | `{ text, languageId, source, at }`. Translation of an incoming message. `source` is a short hash of the message text; an edited message is translated again. |
-| `orig:<chat id>:<message id>` | `{ text, at }`. Turkish original of an outgoing message. |
+| `tr:<chat id>:<message id>` | `{ text, languageId, source, engine, at }`. Translation of an incoming message. `source` is a short hash of the message text; an edited message is translated again. `engine` is `claude`; entries without it were stored by another build and are not shown. |
+| `orig:<chat id>:<message id>` | `{ text, engine, at }`. Turkish original of an outgoing message. |
 
 The first installation creates two languages, English and Arabic, each with a
 starter prompt the owner can edit. The owner wrote both on 2026-12-16; their
@@ -553,6 +553,19 @@ first, the group's admins (most likely an anti-spam bot) removed it and kept the
 owner from writing there for three days; in the second it stayed, its mention
 was a real mention, and its Turkish original stood under it. Test messages that
 mention strangers in public groups should not be sent again.
+
+No request names anyone. Every request hides the people it mentions: mentions in
+the box, mentions in the messages of the context and of incoming items (marked
+by Telegram with `data-entity-type` `MessageEntityMention` or
+`MessageEntityMentionName`), and user names typed as text ("@" and 5 to 32
+letters, digits or underscores). Each becomes "@memberN", the same name the same
+number within one request, and the names are put back into the translation.
+
+A Turkish original is expected before the send button is pressed, because
+Telegram can give the message its final id before it empties the box. Only an
+own message with an id above the highest one on the page at that moment can be
+it, in the same chat or topic. It is matched by its text; only when ten seconds
+have passed and a single such message is left does the order decide.
 
 ### Page self-check
 

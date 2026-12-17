@@ -63,6 +63,8 @@ const CONTENT = '.content-inner';
 const TEXT = '.text-content';
 const NOT_TEXT = '.MessageMeta, .Reactions';
 const SENDER_GROUP = '.sender-group-container';
+/** Telegram's marks on a mention in a message: by user name, and of a member without one. */
+const MENTION_IN_MESSAGE = '[data-entity-type="MessageEntityMention"], [data-entity-type="MessageEntityMentionName"]';
 const SENDER = '.Avatar[data-peer-id]';
 /** A very long message adds cost to every request and little to the understanding. */
 const CONTEXT_TEXT_LIMIT = 600;
@@ -99,7 +101,12 @@ export interface ChatMessage {
   author: 'partner' | 'owner';
   /** Null when the message has no text, for example a voice message. */
   text: string | null;
+  /** The names of the people mentioned in the text, which the translator must not learn. */
+  mentions: string[];
 }
+
+/** A message for the context of a request, with its mentions still to be hidden. */
+export type ContextLine = ContextMessage & { mentions: string[] };
 
 export interface BoxContent {
   text: string;
@@ -138,6 +145,7 @@ export class TelegramPage {
     return {
       author: message.classList.contains('own') ? 'owner' : 'partner',
       text: (text && textOf(text)) || null,
+      mentions: text ? [...text.querySelectorAll(MENTION_IN_MESSAGE)].map((mention) => mention.textContent?.trim() ?? '').filter(Boolean) : [],
     };
   }
 
@@ -145,15 +153,15 @@ export class TelegramPage {
    * The last messages with text before the given one, or before the end of the chat, oldest
    * first. Several partners are told apart by number, so that no name or id is passed on.
    */
-  contextBefore(id: string | null, size: number): ContextMessage[] {
+  contextBefore(id: string | null, size: number): ContextLine[] {
     const ids = this.messageIds() ?? [];
-    const context: ContextMessage[] = [];
+    const context: ContextLine[] = [];
     const senders: (string | null)[] = [];
     for (let i = (id === null ? ids.length : ids.indexOf(id)) - 1; i >= 0 && context.length < size; i--) {
       const message = this.readMessage(ids[i]!);
       if (!message?.text) continue;
       const text = message.text.length > CONTEXT_TEXT_LIMIT ? `${message.text.slice(0, CONTEXT_TEXT_LIMIT)}…` : message.text;
-      context.unshift({ from: message.author, text });
+      context.unshift({ from: message.author, text, mentions: message.mentions });
       senders.unshift(message.author === 'partner' ? this.#senderOf(ids[i]!) : null);
     }
     const partners = [...new Set(senders.filter((sender) => sender !== null))];

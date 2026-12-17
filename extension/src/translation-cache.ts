@@ -22,6 +22,7 @@ interface StoredTranslation {
 
 interface StoredOriginal {
   text: string;
+  engine: string;
   at: number;
 }
 
@@ -67,7 +68,8 @@ export class TranslationCache {
   }
 
   original(id: string): string | null {
-    return this.#entries.get(id)?.original?.text ?? null;
+    const stored = this.#entries.get(id)?.original;
+    return stored?.engine === ENGINE ? stored.text : null;
   }
 
   putTranslation(id: string, message: string, text: string, languageId: string): void {
@@ -77,7 +79,7 @@ export class TranslationCache {
   }
 
   putOriginal(id: string, text: string): void {
-    const original = { text, at: Date.now() };
+    const original = { text, engine: ENGINE, at: Date.now() };
     this.#entries.set(id, { ...this.#entries.get(id), original });
     this.#write({ [ORIGINAL + id]: original });
   }

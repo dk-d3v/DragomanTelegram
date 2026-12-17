@@ -1,8 +1,8 @@
-import type { HostResponse } from '../../shared/protocol.ts';
+import type { ContextMessage, HostResponse } from '../../shared/protocol.ts';
 import type { ComposeView } from './compose-view.ts';
-import { hideMentions, shown, type BoxPart } from './mentions.ts';
+import { hideMentions, MentionMask, shown, type BoxPart } from './mentions.ts';
 import { PROBLEMS } from './message-view.ts';
-import type { TelegramPage } from './page-adapter.ts';
+import type { ContextLine, TelegramPage } from './page-adapter.ts';
 import type { Language } from './settings.ts';
 
 /** A little more than the native host's own limit, for a host that does not answer at all. */
@@ -16,11 +16,13 @@ interface Parts {
   view: ComposeView;
   /** The language of the open chat, or null when the chat is left alone. */
   language: () => Language | null;
-  translate: (text: string, language: Language, signal: AbortSignal) => Promise<HostResponse>;
+  /** The earlier messages of the open chat, for the context of a request. */
+  context: () => ContextLine[];
+  translate: (text: string, language: Language, context: ContextMessage[], signal: AbortSignal) => Promise<HostResponse>;
   /** Told at each Enter whether Telegram is set to send with it. */
   onSendKey: (isEnter: boolean) => void;
-  /** Told of each message that went out translated. */
-  onSent: (chatId: string, translation: string, original: string) => void;
+  /** Told just before a translated message is sent; the answer takes it back when it did not go out. */
+  onSending: (chatId: string, translation: string, original: string) => () => void;
   answerLimitMs?: number;
 }
 
@@ -137,16 +139,20 @@ export class OutgoingInterceptor {
   async #run(parts: BoxPart[], language: Language, chat: string, cancelled: AbortSignal, chatId: string): Promise<string | null> {
     const { page } = this.#parts;
     const original = shown(parts);
-    // The translator sees "@member1" for a mention and learns neither the name nor the id.
+    // The translator learns no one's name or id: mentions in the box become "@member1" and so on,
+    // and so do user names typed as text and mentions in the context.
     const { text, restore } = hideMentions(parts);
-    const response = await this.#ask(text, language, chat, cancelled);
+    const mask = new MentionMask(parts.filter((part) => typeof part !== 'string').length);
+    const masked = mask.hide(text, []);
+    const context = this.#parts.context().map(({ mentions, ...line }) => ({ ...line, text: mask.hide(line.text, mentions) }));
+    const response = await this.#ask(masked, language, context, chat, cancelled);
     if (response === 'cancelled') return null;
     if (response === 'moved') return MOVED;
     if (response === 'timeout') return PROBLEMS.TIMEOUT;
     if (response.type === 'error') return PROBLEMS[response.code];
     const answer = response.type === 'result' ? response.items[0]?.text : undefined;
     if (!answer) return PROBLEMS.BAD_OUTPUT;
-    const translation = restore(answer);
+    const translation = restore(mask.show(answer));
     if (!translation) return 'Çeviride bir etiket kayboldu ya da iki kez geçti. Yeniden deneyin.';
 
     const isHere = () => page.openChat()?.view === chat;
@@ -165,17 +171,20 @@ export class OutgoingInterceptor {
       mentions.forEach((mention, index) => { mention.link = links[index]; });
       const replaced = await page.replaceBox(translation, isHere);
       if (replaced === 'untouched') return isHere() ? 'Çeviri sürerken yazı değişti.' : MOVED;
+      // Expected before the button is pressed, since Telegram may give the message its id at once.
+      const takeBack = replaced === 'replaced' ? this.#parts.onSending(chatId, shown(translation), original) : () => {};
       const result = replaced === 'replaced' ? await page.send(shown(translation), isHere) : 'failed';
-      if (result === 'sent') {
-        this.#parts.onSent(chatId, shown(translation), original);
-        return null;
-      }
+      if (result === 'sent') return null;
+      if (result !== 'unclear') takeBack();
       if (!isHere()) return `Gönderirken sohbet değişti. Önceki sohbete bakın. Türkçe yazınız: “${original}”`;
       // The Turkish text must not come back in these two cases: a yes would send it, or the owner would send twice.
       if (result === 'asking') return 'Telegram göndermeden önce onay istiyor. Kutuda çeviri duruyor.';
       if (result === 'unclear') return UNCLEAR;
       const reason = replaced === 'replaced' ? 'Telegram mesajı göndermedi.' : 'Çeviri yazı kutusuna yerleştirilemedi.';
-      const isRestored = (await page.restoreBox(saved, isHere)) && page.readBox()?.text === original;
+      const mentionNames = (list: BoxPart[]) => JSON.stringify(list.filter((part) => typeof part !== 'string').map(({ name }) => name));
+      const back = (await page.restoreBox(saved, isHere)) ? page.readBox() : null;
+      // Back means back with its mentions, which a plain name would not be.
+      const isRestored = back?.text === original && mentionNames(back.parts) === mentionNames(parts);
       return isRestored ? reason : `${reason} Göndermeden önce kutuyu kontrol edin. Türkçe yazınız: “${original}”`;
     } finally {
       this.#isSending = false;
@@ -183,7 +192,7 @@ export class OutgoingInterceptor {
   }
 
   /** The answer of the translator, unless the owner cancels, opens another chat or time runs out before it. */
-  #ask(text: string, language: Language, chat: string, cancelled: AbortSignal): Promise<HostResponse | 'cancelled' | 'moved' | 'timeout'> {
+  #ask(text: string, language: Language, context: ContextMessage[], chat: string, cancelled: AbortSignal): Promise<HostResponse | 'cancelled' | 'moved' | 'timeout'> {
     const request = new AbortController();
     const answer = new Promise<HostResponse | 'cancelled' | 'moved' | 'timeout'>((resolve, reject) => {
       this.#waitingIn = {
@@ -206,7 +215,7 @@ export class OutgoingInterceptor {
         this.#parts.view.clear();
         resolve('cancelled');
       });
-      this.#parts.translate(text, language, request.signal).then(resolve, reject).finally(() => clearTimeout(timer));
+      this.#parts.translate(text, language, context, request.signal).then(resolve, reject).finally(() => clearTimeout(timer));
     });
     const waiting = this.#waitingIn;
     return answer.finally(() => {

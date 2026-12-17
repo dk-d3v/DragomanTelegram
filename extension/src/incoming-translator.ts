@@ -1,5 +1,6 @@
 import { MAX_ITEMS, type ContextMessage, type ErrorCode, type HostResponse, type TranslationItem } from '../../shared/protocol.ts';
-import type { ChatMessage, TelegramPage } from './page-adapter.ts';
+import { MentionMask } from './mentions.ts';
+import type { ChatMessage, ContextLine, TelegramPage } from './page-adapter.ts';
 import type { Language } from './settings.ts';
 import type { TranslationCache } from './translation-cache.ts';
 
@@ -39,7 +40,8 @@ interface Parts {
 interface Job {
   key: string;
   language: Language;
-  context: ContextMessage[];
+  context: ContextLine[];
+  mentions: string[];
   /** The owner pressed a button for it. */
   asked: boolean;
 }
@@ -151,7 +153,8 @@ export class IncomingTranslator {
     this.#states.set(key, { status: 'pending' });
     // The context is read now, because another chat may be open when the batch goes out.
     const context = this.#parts.page.contextBefore(id, this.#parts.contextSize());
-    this.#batch.push({ key, language, context, asked });
+    const mentions = this.#parts.page.readMessage(id)?.mentions ?? [];
+    this.#batch.push({ key, language, context, mentions, asked });
     this.#batchTimer ??= setTimeout(() => this.#flush(), BATCH_MS);
   }
 
@@ -159,16 +162,20 @@ export class IncomingTranslator {
     this.#batchTimer = undefined;
     const batch = this.#batch;
     this.#batch = [];
-    for (const jobs of Map.groupBy(batch, (job) => job.language).values()) {
+    // Jobs of one request share a language and a chat, since the context belongs to one chat.
+    const groups = Map.groupBy(batch, (job) => `${job.language.id}|${job.key.slice(0, job.key.lastIndexOf(':'))}|${job.language.name}`);
+    for (const jobs of groups.values()) {
       // The newest messages go first; they are the ones on screen.
       for (let end = jobs.length; end > 0; end -= MAX_ITEMS) void this.#translate(jobs.slice(Math.max(0, end - MAX_ITEMS), end));
     }
   }
 
   async #translate(jobs: Job[]): Promise<void> {
-    const { language, context } = jobs[0]!;
-    // The request names its items by number; the chat id would tell who the partner is.
-    const items = jobs.map(({ key }, index) => ({ key: String(index + 1), text: this.#texts.get(key)! }));
+    const { language } = jobs[0]!;
+    // Nothing in a request tells who anyone is: items are numbered, and mentioned names are hidden.
+    const mask = new MentionMask();
+    const items = jobs.map(({ key, mentions }, index) => ({ key: String(index + 1), text: mask.hide(this.#texts.get(key)!, mentions) }));
+    const context = jobs[0]!.context.map(({ mentions, ...line }) => ({ ...line, text: mask.hide(line.text, mentions) }));
     const response = await this.#parts.send(items, language, context);
     const isLimited = response.type === 'error' && response.code === 'USAGE_LIMIT';
     if (isLimited !== this.#isLimited && (isLimited || response.type === 'result')) {
@@ -176,9 +183,9 @@ export class IncomingTranslator {
       this.#parts.onLimit(isLimited ? response.message : null);
     }
     jobs.forEach(({ key, asked }, index) => {
-      const text = items[index]!.text;
+      const text = this.#texts.get(key)!;
       if (response.type === 'result') {
-        const translation = response.items[index]!.text;
+        const translation = mask.show(response.items[index]!.text);
         this.#parts.cache.putTranslation(key, text, translation, language.id);
         const state = finished(text, translation);
         this.#states.set(key, state.status === 'same' && asked ? { status: 'same', asked } : state);
