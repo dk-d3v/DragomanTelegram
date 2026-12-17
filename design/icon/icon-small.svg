@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">
+  <!-- Drawn on whole pixels of the 16 px grid, so that the arrows stay sharp in the toolbar. -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5263EC"/>
+      <stop offset="1" stop-color="#2C39B0"/>
+    </linearGradient>
+  </defs>
+  <rect width="16" height="16" rx="3.5" fill="url(#tile)" shape-rendering="geometricPrecision"/>
+  <path d="M4 3h8a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H6l-3 2.5V10.7A2 2 0 0 1 2 9V5a2 2 0 0 1 2-2z" fill="#fff" shape-rendering="geometricPrecision"/>
+  <g fill="#3D4FD6">
+    <rect x="5" y="5" width="6" height="1"/>
+    <rect x="10" y="4" width="1" height="1"/>
+    <rect x="5" y="8" width="6" height="1"/>
+    <rect x="5" y="9" width="1" height="1"/>
+  </g>
+</svg>

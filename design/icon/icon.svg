@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- Chrome's guideline: 96 px of artwork inside 16 px of air. -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5263EC"/>
+      <stop offset="1" stop-color="#2C39B0"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".28"/>
+      <stop offset=".5" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="96" height="96" rx="26" fill="url(#tile)"/>
+  <rect x="16.75" y="16.75" width="94.5" height="94.5" rx="25.25" fill="none" stroke="url(#sheen)" stroke-width="1.5"/>
+  <path d="M46 36h36a14 14 0 0 1 14 14v18a14 14 0 0 1-14 14H54l-13 11v-11.6A14 14 0 0 1 32 68V50a14 14 0 0 1 14-14z" fill="#fff"/>
+  <g fill="none" stroke="#3D4FD6" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M47 52h32M72 45l7 7-7 7"/>
+    <path d="M81 67H49M56 60l-7 7 7 7"/>
+  </g>
+</svg>
