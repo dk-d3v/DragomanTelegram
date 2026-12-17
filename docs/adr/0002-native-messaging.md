@@ -84,6 +84,15 @@ small program that has no dependencies and changes rarely.
 - A message from the native host is limited to 1 MB by Chrome. Translations are far below this.
 - On Windows the host is started through a small launcher file, because Chrome can start a `.bat` or `.exe` but not a Node script.
 
+## Note, 2026-12-17
+
+A second build of this product, which translates with Codex CLI, was found in
+`C:\Users\admin\telegramtranslate_chatgpt`. It uses the same extension key and
+the same host name, so on one computer the build installed last owns both and
+the other stops working without a sign. The owner chose this build and will not
+go back to the other one, and this project's `install.ps1` was run again. A
+product that is to run next to this one needs its own key and host name.
+
 ## Action items
 
 1. [x] Generate a new extension key pair and put the public key in `manifest.json` (phase 1).
