@@ -604,6 +604,21 @@ album of several photos, and the views of pinned and scheduled messages. Turkish
 originals stored before the build marker was added to them (2026-12-17, 13:13)
 are no longer shown, on purpose.
 
+Found on the live page on 2026-12-17, from the owner's report that the extension
+sometimes misbehaved after opening a member's chat from a group and coming back:
+Telegram keeps the chat before in the page as a hidden copy, in a slide marked
+`Transition_slide-inactive`, with its own header, message box (with the same id,
+`#editable-message-text`) and send button. In a member's chat the group's copy came
+first in the page for the whole visit, and after coming back both stayed for half a
+second. The page adapter took the first match, so it could read, fill and send from
+the hidden box; going to the profile and back again changed the order, which is why
+that helped. The adapter now takes the header, the box, the send button and the
+footer only from outside an inactive slide. Checked live: with the hidden copy
+first, Enter translated the box on screen and left the hidden one alone (the send
+was held back). Turkish originals were checked live in the same session in Saved
+Messages (a message and a reply) and in a large public group; each appeared within
+three seconds.
+
 No request names anyone. Every request hides the people it mentions: mentions in
 the box, mentions in the messages of the context and of incoming items (marked
 by Telegram with `data-entity-type` `MessageEntityMention` or

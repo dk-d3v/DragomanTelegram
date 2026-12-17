@@ -84,6 +84,8 @@ const MENTION_NAME = '[data-node-view-content]';
 const MENTION_LINK = 'a[href^="tg://user?id="]';
 const EDITOR_HELPERS = '.ProseMirror-trailingBreak, .ProseMirror-separator';
 const NO_COMPOSER = '.middle-column-footer.no-composer';
+/** A chat that Telegram keeps in the page while another one is on screen. */
+const HIDDEN_COPY = '.Transition_slide-inactive';
 /**
  * The bubble of a message that has text, as Telegram marks it. Polls, places and fact checks
  * carry the mark without the text element, and a photo's caption is not needed to judge.
@@ -150,7 +152,7 @@ export class TelegramPage {
     const [, view, id] = /^#((-?\d+)(?:_.*)?)$/.exec(this.#document.location.hash) ?? [];
     const chat = this.#chat();
     if (!view || !id || !chat) return null;
-    return { id, view, title: chat.querySelector(HEADER_TITLE)?.textContent?.trim() ?? '' };
+    return { id, view, title: onScreen(chat, HEADER_TITLE)?.textContent?.trim() ?? '' };
   }
 
   /** The ids in the open view, oldest first. Null while Telegram is still loading them. */
@@ -207,11 +209,13 @@ export class TelegramPage {
 
   /** Where the language control stands: before the buttons of the chat header. */
   languageControlPlace(): Element | null {
-    return this.#chat()?.querySelector(HEADER_TOOLS) ?? null;
+    const chat = this.#chat();
+    return chat ? onScreen(chat, HEADER_TOOLS) : null;
   }
 
   messageBox(): HTMLElement | null {
-    return this.#chat()?.querySelector<HTMLElement>(BOX) ?? null;
+    const chat = this.#chat();
+    return chat ? onScreen<HTMLElement>(chat, BOX) : null;
   }
 
   /** The area with the message box and its buttons. */
@@ -371,9 +375,9 @@ export class TelegramPage {
     const chat = this.#chat();
     if (!chat) return ['açık sohbet'];
     const missing: string[] = [];
-    if (!chat.querySelector(HEADER_TITLE) || !chat.querySelector(HEADER_TOOLS)) missing.push('sohbet başlığı');
+    if (!onScreen(chat, HEADER_TITLE) || !onScreen(chat, HEADER_TOOLS)) missing.push('sohbet başlığı');
 
-    if (!chat.querySelector(NO_COMPOSER)) {
+    if (!onScreen(chat, NO_COMPOSER)) {
       if (!this.messageBox()) missing.push('mesaj kutusu');
       else if (!this.#sendButton()) missing.push('gönder düğmesi');
     }
@@ -462,6 +466,15 @@ export class TelegramPage {
 }
 
 /** Text as the reader sees it: emoji can be images with the character in `alt`. */
+/**
+ * The first match that belongs to the chat on screen. After the owner moves between chats,
+ * Telegram keeps the chat before as a hidden copy with its own header, box and send button,
+ * in a slide marked inactive, and that copy can come first in the page.
+ */
+function onScreen<T extends Element = Element>(root: ParentNode, selector: string): T | null {
+  return [...root.querySelectorAll<T>(selector)].find((element) => !element.closest(HIDDEN_COPY)) ?? null;
+}
+
 function textOf(element: Element): string {
   const read = (node: Node): string => {
     if (node.nodeType === 3) return node.nodeValue ?? '';

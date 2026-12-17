@@ -4,8 +4,9 @@
  * content, and a main button that changes with the content.
  */
 export class FakeEditor {
-  readonly box = document.querySelector<HTMLElement>('#editable-message-text')!;
-  readonly button = document.querySelector<HTMLButtonElement>('button.main-button')!;
+  // Telegram keeps the chat before as a hidden copy; the editor that works is the one on screen.
+  readonly box = active<HTMLElement>('#editable-message-text');
+  readonly button = active<HTMLButtonElement>('button.main-button');
   readonly sent: string[] = [];
   /** Keys that reached Telegram. */
   readonly keys: string[] = [];
@@ -127,6 +128,10 @@ export class FakeEditor {
     }
     setTimeout(() => this.set(''), this.emptiesAfterMs);
   }
+}
+
+function active<T extends Element>(selector: string): T {
+  return [...document.querySelectorAll<T>(selector)].find((element) => !element.closest('.Transition_slide-inactive'))!;
 }
 
 /** jsdom has neither DataTransfer nor ClipboardEvent. */
