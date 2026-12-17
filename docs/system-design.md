@@ -479,6 +479,9 @@ empty prompt gave a plain translation, and a message that asked the translator
 to forget its instructions was translated as a message. A model name the
 extension does not know, such as one left by another build, counts as Haiku.
 
+The owner saw the options page (light theme) and the control in the header
+(dark theme) on 2026-12-17 and accepted their look without changes.
+
 When Telegram answers the send button with a confirmation dialog, the
 translation stays in the box, because a yes would otherwise send the Turkish
 text.
