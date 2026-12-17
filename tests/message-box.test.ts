@@ -100,6 +100,12 @@ describe('mentions', () => {
 });
 
 describe('replacing the box', () => {
+  test('empties the box', async () => {
+    editor.set('OFTEN');
+    expect(await page.clearBox(here)).toBe(true);
+    expect(page.readBox()!.text).toBe('');
+  });
+
   test.each(['Hello', 'one\n\ntwo', 'a\tb', '1. cargo\n2. invoice', 'a < b & "c"', 'two  spaces'])('puts "%s" in as plain text', async (text) => {
     editor.setHtml('<ol><li><p>kargo</p></li></ol><p></p>');
     expect(await page.replaceBox(text, here)).toBe('replaced');

@@ -4,7 +4,7 @@ import { CONTEST_BOT_ID, CONTEST_CHAT_ID, ContestAnswerer, usesLetters } from '.
 
 const QUESTION = 'Scrambled Word Challenge!\n\nWord: OTENF';
 
-interface FakeMessage { text: string | null; sender: string; own?: boolean }
+interface FakeMessage { text: string | null; sender: string; own?: boolean; time?: string }
 
 let chat: string | null;
 let messages: Map<string, FakeMessage>;
@@ -18,6 +18,10 @@ let sent: string[];
 let sendResult: 'sent' | 'failed';
 /** Runs just before the answer comes back, as the page may change meanwhile. */
 let whileAsking: () => void;
+let busy: boolean;
+let otherUse: boolean;
+let cleared: number;
+const NOW = new Date(2026, 11, 17, 18, 8, 30);
 let answerer: ContestAnswerer;
 
 const contest = (answer: string | null, letters: string | null = null): HostResponse => ({ id: 'r', type: 'contest', ms: 5, answer, letters });
@@ -34,7 +38,10 @@ beforeEach(() => {
   sent = [];
   sendResult = 'sent';
   whileAsking = () => {};
-  answerer = new ContestAnswerer({
+  busy = false;
+  otherUse = false;
+  cleared = 0;
+  answerer = new ContestAnswerer(lastParts = {
     page: {
       openChat: () => (chat ? { id: chat, view: chat, title: 'IFC' } : null),
       messageIds: () => (chat ? [...messages.keys()] : null),
@@ -43,19 +50,28 @@ beforeEach(() => {
         return message ? { author: message.own ? 'owner' : 'partner', text: message.text, mentions: [] } : null;
       },
       senderOf: (id) => messages.get(id)?.sender ?? null,
+      messageTime: (id) => (messages.has(id) ? (messages.get(id)!.time ?? '18:08') : null),
+      hasOtherUse: () => otherUse,
+      isBoxCovered: () => false,
+      isBotWriting: () => false,
+      isDialogOpen: () => false,
+      clearBox: async () => { cleared++; box = ''; return true; },
       readBox: () => ({ text: box, isWhole: true, parts: [box] }),
       replaceBox: async (content, isHere) => {
         if (!isHere()) return 'untouched';
         filled.push(String(content));
+        box = String(content);
         return 'replaced';
       },
       send: async (text, isHere) => {
         if (!isHere()) return 'failed';
-        if (sendResult === 'sent') sent.push(text);
+        if (sendResult === 'sent') { sent.push(text); box = ''; }
         return sendResult;
       },
     },
     isOn: () => isOn,
+    isBoxBusy: () => busy,
+    now: () => NOW,
     ask: async (text) => {
       asked.push(text);
       await Promise.resolve();
@@ -67,6 +83,8 @@ beforeEach(() => {
   answerer.scan(); // The first look: everything on screen is history.
 });
 
+let lastParts: ConstructorParameters<typeof ContestAnswerer>[0];
+const partsOf = (_answerer: ContestAnswerer) => lastParts;
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 async function arrive(id: string, message: FakeMessage = { text: QUESTION, sender: CONTEST_BOT_ID }) {
   messages.set(id, message);
@@ -190,10 +208,80 @@ test('notes a host error', async () => {
   expect(notes).toEqual([['102', 'Yarışma: cevap alınamadı (Çeviri çok uzun sürdü.)']]);
 });
 
-test('notes a failed send', async () => {
+test('a failed send takes the answer out of the box', async () => {
   sendResult = 'failed';
   await arrive('102');
   expect(notes).toEqual([['102', 'Yarışma: cevap gönderilemedi']]);
+  expect(cleared).toBe(1);
+  expect(box).toBe('');
+});
+
+test('a send that may have gone out says so and leaves the box', async () => {
+  sendResult = 'unclear' as 'failed';
+  await arrive('102');
+  expect(notes).toEqual([['102', 'Yarışma: cevap gitmiş olabilir']]);
+  expect(cleared).toBe(0);
+});
+
+test('an old question that shows up as new is not answered', async () => {
+  await arrive('102', { text: QUESTION, sender: CONTEST_BOT_ID, time: '18:05' });
+  expect(asked).toEqual([]);
+});
+
+test('a question from just before midnight is still new after it', async () => {
+  const late = new Date(2026, 11, 17, 0, 0, 20);
+  answerer = new ContestAnswerer({ ...partsOf(answerer), now: () => late });
+  answerer.scan();
+  await arrive('102', { text: QUESTION, sender: CONTEST_BOT_ID, time: '23:59' });
+  expect(asked).toEqual([QUESTION]);
+});
+
+test('a question with a time that cannot be read is not answered', async () => {
+  await arrive('102', { text: QUESTION, sender: CONTEST_BOT_ID, time: '' });
+  expect(asked).toEqual([]);
+});
+
+test('letters that are not in the question are not trusted', async () => {
+  answer = () => contest('PLANET', 'LPANET');
+  await arrive('102');
+  expect(sent).toEqual([]);
+  expect(notes).toEqual([['102', 'Yarışma: cevap gönderilmedi (harfler soruda yok)']]);
+});
+
+test('waits for no translation being sent: skips while the box is busy', async () => {
+  busy = true;
+  await arrive('102');
+  expect(filled).toEqual([]);
+  expect(notes).toEqual([['102', 'Yarışma: cevap gönderilmedi (kutu kullanımdaydı)']]);
+});
+
+test('skips while the box edits or forwards a message', async () => {
+  otherUse = true;
+  await arrive('102');
+  expect(filled).toEqual([]);
+});
+
+test('a box with only a line break is not empty', async () => {
+  box = '\n';
+  await arrive('102');
+  expect(filled).toEqual([]);
+});
+
+test('tells whether it is filling the box, so that Enter waits', async () => {
+  let duringFill: boolean | null = null;
+  whileAsking = () => {};
+  const original = partsOf(answerer).page.replaceBox;
+  answerer = new ContestAnswerer({ ...partsOf(answerer), page: { ...partsOf(answerer).page, replaceBox: async (content, isHere) => { duringFill = answerer.isFilling; return original(content, isHere); } } });
+  answerer.scan();
+  await arrive('102');
+  expect(duringFill).toBe(true);
+  expect(answerer.isFilling).toBe(false);
+});
+
+test('a question no longer on screen counts as passed', async () => {
+  whileAsking = () => messages.delete('102');
+  await arrive('102');
+  expect(sent).toEqual([]);
 });
 
 test('the letters of an answer are compared without case, spaces or marks', () => {

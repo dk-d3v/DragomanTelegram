@@ -12,6 +12,8 @@ const MOVED = 'Çeviri sürerken sohbet değişti. Yazınız önceki sohbette du
 
 interface Parts {
   window: Window;
+  /** True while something else, the contest answer, is putting text in the box and sending it. */
+  isBoxTaken?: () => boolean;
   page: TelegramPage;
   view: ComposeView;
   /** The language of the open chat, or null when the chat is left alone. */
@@ -55,6 +57,11 @@ export class OutgoingInterceptor {
     this.#parts = parts;
   }
 
+  /** True while the box holds the owner's text that is being translated and sent. */
+  get isBusy(): boolean {
+    return this.#running !== null;
+  }
+
   /** Capturing on the window comes before every handler Telegram has on the page. */
   attach(): void {
     for (const [type, listener] of this.#listeners) this.#parts.window.addEventListener(type, listener, true);
@@ -70,6 +77,8 @@ export class OutgoingInterceptor {
     const { page, view } = this.#parts;
     if (page.isOwnEvent(event)) return;
     if (this.#running) return this.#onKeyWhileLocked(event, this.#running);
+    // Enter would send the contest answer that is being put in the box, or mix the two.
+    if (this.#parts.isBoxTaken?.() && event.key === 'Enter' && page.isForBox(event.target)) return stop(event);
     if (!page.isForBox(event.target)) return;
     view.clear();
     // Ctrl+Enter sends the text as it is; Telegram does that by itself. It would also send with Alt or the Windows key.
@@ -233,7 +242,8 @@ export class OutgoingInterceptor {
   }
 
   #guardBox(event: Event): void {
-    if (this.#running && !this.#parts.page.isOwnEvent(event) && this.#isInBox(event)) stop(event);
+    const isLocked = this.#running !== null || (this.#parts.isBoxTaken?.() ?? false);
+    if (isLocked && !this.#parts.page.isOwnEvent(event) && this.#isInBox(event)) stop(event);
   }
 
   #guardButtons(event: Event): void {

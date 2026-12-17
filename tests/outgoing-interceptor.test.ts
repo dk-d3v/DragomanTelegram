@@ -19,6 +19,7 @@ let used: string[];
 let sentPairs: [string, string, string][];
 let wrongKey: boolean | null;
 let timeouts: number;
+let taken: boolean;
 
 const ok = (text: string): HostResponse => ({ id: 'x', type: 'result', ms: 1, items: [{ key: 'box', text }] });
 const status = () => document.querySelector('.tt-compose')?.textContent ?? '';
@@ -31,9 +32,10 @@ beforeEach(() => {
   location.hash = '#1000001';
   const page = new TelegramPage(document);
   editor = new FakeEditor();
-  requests = []; enabled = true; wrongKey = null; used = []; sentPairs = []; timeouts = 0;
+  taken = false; requests = []; enabled = true; wrongKey = null; used = []; sentPairs = []; timeouts = 0;
   interceptor = new OutgoingInterceptor({
     window, page, view: new ComposeView(page),
+    isBoxTaken: () => taken,
     language: () => (enabled ? { id: 'en', name: 'İngilizce', prompt: 'p' } : null),
     context: () => [{ from: 'partner', text: 'Did Ann Lee and @bob_k come?', mentions: ['Ann Lee'] }],
     translate: (text, language, context, signal) => {
@@ -440,4 +442,21 @@ test('a box that changed during the translation is not overwritten', async () =>
   answer(ok('Hello')); await pause();
   expect(editor.sent).toEqual([]);
   expect(editor.text).toBe('Merhaba canım');
+});
+
+test('while a contest answer is put in the box, Enter waits and sends nothing', () => {
+  editor.set('Merhaba');
+  taken = true;
+  expect(editor.press('Enter').defaultPrevented).toBe(true);
+  expect(editor.keys).toEqual([]);
+  expect(requests).toEqual([]);
+});
+
+test('tells when it is busy with the box', async () => {
+  expect(interceptor.isBusy).toBe(false);
+  editor.set('Merhaba');
+  editor.press('Enter');
+  expect(interceptor.isBusy).toBe(true);
+  answer(ok('Hello')); await pause();
+  expect(interceptor.isBusy).toBe(false);
 });

@@ -234,6 +234,7 @@ test('reads a question of the contest bot and its sender', () => {
   const question = readFileSync(new URL('./fixtures/contest-question.html', import.meta.url), 'utf8');
   query('.messages-container').insertAdjacentHTML('beforeend', question);
   expect(page.senderOf('4488251')).toBe('8115095173');
+  expect(page.messageTime('4488251')).toBe('18:08');
   expect(page.readMessage('4488251')?.text?.replace(/\u00a0/g, ' ')).toContain('Word: OTENF');
   expect(page.readMessage('4488251')?.text).not.toContain('18:08');
 });

@@ -130,6 +130,8 @@ function start(): void {
   const contest = new ContestAnswerer({
     page,
     isOn: () => chats.settings.contestAnswers,
+    isBoxBusy: () => interceptor.isBusy,
+    now: () => new Date(),
     ask: async (text) => {
       const response = await connection.request({ type: 'contest', model: chats.settings.model, text });
       usage.see(response);
@@ -140,6 +142,7 @@ function start(): void {
 
   const interceptor = new OutgoingInterceptor({
     window,
+    isBoxTaken: () => contest.isFilling,
     page,
     view: new ComposeView(page),
     // While a part that sending needs is missing, Enter is left to Telegram, and the notice says so.

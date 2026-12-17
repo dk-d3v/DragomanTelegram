@@ -65,6 +65,7 @@ const NOT_TEXT = '.MessageMeta, .Reactions';
 /** Text that the sender hid until the reader asks. */
 const SPOILER = '[data-entity-type="MessageEntitySpoiler"]';
 const SENDER_GROUP = '.sender-group-container';
+const MESSAGE_TIME = '.MessageMeta .message-time';
 /** Telegram's marks on a mention in a message: by user name, and of a member without one. */
 const MENTION_IN_MESSAGE = '[data-entity-type="MessageEntityMention"], [data-entity-type="MessageEntityMentionName"]';
 const SENDER = '.Avatar[data-peer-id]';
@@ -197,6 +198,11 @@ export class TelegramPage {
     });
   }
 
+  /** The time on the bubble as Telegram shows it, such as "18:08". */
+  messageTime(id: string): string | null {
+    return this.#message(id)?.querySelector(MESSAGE_TIME)?.textContent?.trim() ?? null;
+  }
+
   /** True when the sender hid part of the text, which a translation must not show at once. */
   hasHiddenText(id: string): boolean {
     return Boolean(this.#message(id)?.querySelector(`${TEXT} ${SPOILER}`));
@@ -324,6 +330,14 @@ export class TelegramPage {
     return first === 'failed' && hasUserName && isHere() ? attempt((mention) => isUserName(mention.name)) : first;
   }
 
+  /** Empties the box. False when it could not be emptied, or the chat changed first. */
+  async clearBox(isHere: () => boolean): Promise<boolean> {
+    const box = this.messageBox();
+    if (!box) return false;
+    const emptied = await this.#empty(box, isHere);
+    return emptied === 'empty';
+  }
+
   /** The links of the mentions in a saved box, in order. */
   mentionsIn(saved: string): string[] {
     const copy = this.#document.createElement('template');
@@ -434,6 +448,13 @@ export class TelegramPage {
    * must still be the same chat with the same text.
    */
   async #fill(box: HTMLElement, html: string, isHere: () => boolean): Promise<'filled' | 'untouched' | 'failed'> {
+    const emptied = await this.#empty(box, isHere);
+    if (emptied !== 'empty') return emptied;
+    this.#paste(box, html);
+    return 'filled';
+  }
+
+  async #empty(box: HTMLElement, isHere: () => boolean): Promise<'empty' | 'untouched' | 'failed'> {
     for (let attempt = 0; attempt < 5 && !isEmpty(box); attempt++) {
       const { text } = contentOf(box);
       box.focus();
@@ -441,9 +462,7 @@ export class TelegramPage {
       if (this.messageBox() !== box || !isHere() || contentOf(box).text !== text) return attempt === 0 ? 'untouched' : 'failed';
       this.#dispatch(box, new KeyboardEvent('keydown', { key: 'Backspace', code: 'Backspace', keyCode: 8, bubbles: true, cancelable: true }));
     }
-    if (!isEmpty(box)) return 'failed';
-    this.#paste(box, html);
-    return 'filled';
+    return isEmpty(box) ? 'empty' : 'failed';
   }
 
   /**
