@@ -32,11 +32,10 @@ describe('reading the box', () => {
     ['a quote', '<blockquote><p>a</p><p>b</p></blockquote><p>c</p>', 'a\nb\nc'],
   ])('%s', (_name, html, text) => {
     editor.setHtml(html);
-    expect(page.readBox()).toEqual({ text, isWhole: true });
+    expect(page.readBox()).toMatchObject({ text, isWhole: true });
   });
 
   test.each([
-    ['a mention', '<p>Selam <span class="x"><span contenteditable="false"></span><span>Ann</span></span></p>'],
     ['a block the editor only shows', '<p>a</p><div contenteditable="false">x</div>'],
     ['a table', '<p>a</p><table><tbody><tr><td><p>b</p></td></tr></tbody></table>'],
   ])('%s cannot be carried over', (_name, html) => {
@@ -47,6 +46,43 @@ describe('reading the box', () => {
   test('is null without a message box, as in a channel', () => {
     document.querySelector('.Composer')!.remove();
     expect(page.readBox()).toBeNull();
+  });
+});
+
+describe('mentions', () => {
+  const ann = '<a href="tg://user?id=111">Ann Lee</a>';
+  test('a mention is read as its name, and as a part of its own', () => {
+    editor.setHtml(`<p>Selam ${ann}, nasılsın?</p>`);
+    expect(page.readBox()).toMatchObject({ text: 'Selam Ann Lee, nasılsın?', isWhole: true });
+    expect(page.readBox()!.parts).toEqual(['Selam ', { name: 'Ann Lee' }, ', nasılsın?']);
+  });
+
+  test('the saved box tells who each mention is, in order', async () => {
+    editor.setHtml(`<p>${ann} ve <a href="tg://user?id=222">Bob</a></p>`);
+    expect(page.mentionsIn((await page.saveBox())!)).toEqual(['tg://user?id=111', 'tg://user?id=222']);
+  });
+
+  test('a translation with mentions is put in with real mentions, over several lines', async () => {
+    editor.setHtml(`<p>Selam ${ann}</p>`);
+    const parts = ['Hi ', { name: 'Ann Lee', link: 'tg://user?id=111' }, ',\nsee you, ', { name: 'Bob', link: 'tg://user?id=222' }];
+    expect(await page.replaceBox(parts, here)).toBe('replaced');
+    expect(editor.mentions).toEqual(['111:Ann Lee', '222:Bob']);
+    expect(page.readBox()!.text).toBe('Hi Ann Lee,\nsee you, Bob');
+  });
+
+  test('a mention by user name goes back as "@name" text, which Telegram takes for a mention itself', async () => {
+    editor.setHtml('<p>Selam <a href="tg://user?id=333">@bob_k</a></p>');
+    const parts = ['Hi ', { name: '@bob_k', link: 'tg://user?id=333' }, ' and ', { name: 'Ann Lee', link: 'tg://user?id=111' }];
+    editor.distort = (html) => html.replace(/<a href="tg:\/\/user\?id=333">([^<]*)<\/a>/, '$1'); // The editor does not know this member.
+    expect(await page.replaceBox(parts, here)).toBe('replaced');
+    expect(page.readBox()!.text).toBe('Hi @bob_k and Ann Lee');
+    expect(editor.mentions).toEqual(['111:Ann Lee']);
+  });
+
+  test('a name that is there as text but not as a mention fails', async () => {
+    editor.setHtml(`<p>Selam ${ann}</p>`);
+    editor.distort = (html) => html.replace(/<a [^>]*>([^<]*)<\/a>/, '$1');
+    expect(await page.replaceBox(['Hi ', { name: 'Ann Lee', link: 'tg://user?id=111' }], here)).toBe('failed');
   });
 });
 

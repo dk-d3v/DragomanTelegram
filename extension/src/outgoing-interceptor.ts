@@ -1,5 +1,6 @@
 import type { HostResponse } from '../../shared/protocol.ts';
 import type { ComposeView } from './compose-view.ts';
+import { hideMentions, shown, type BoxPart } from './mentions.ts';
 import { PROBLEMS } from './message-view.ts';
 import type { TelegramPage } from './page-adapter.ts';
 import type { Language } from './settings.ts';
@@ -84,7 +85,7 @@ export class OutgoingInterceptor {
     if (page.isBoxCovered()) view.failed('Gönderilmedi. Yazı kutusunun üstü kapalıydı. Yeniden deneyin.');
     else if (page.isBotWriting()) view.failed('Gönderilmedi. Bot yanıtını yazıyor. Bitince yeniden deneyin.');
     else if (!content.isWhole) view.failed('Gönderilmedi. Kutuda çevrilemeyen bir öğe var (etiket, özel emoji, tablo gibi). Olduğu gibi göndermek için Ctrl+Enter.');
-    else void this.#translateAndSend(content.text, language);
+    else void this.#translateAndSend(content.parts, language);
   }
 
   /** Enter is meant for the dialog, but with some dialogs Telegram would send the box as well. */
@@ -117,7 +118,7 @@ export class OutgoingInterceptor {
     if (!this.#isSending && this.#waitingIn !== null && this.#parts.page.openChat()?.view !== this.#waitingIn.chat) this.#waitingIn.leave();
   }
 
-  async #translateAndSend(original: string, language: Language): Promise<void> {
+  async #translateAndSend(original: BoxPart[], language: Language): Promise<void> {
     const { page, view } = this.#parts;
     const open = page.openChat();
     if (!open) return;
@@ -133,15 +134,20 @@ export class OutgoingInterceptor {
   }
 
   /** Returns what went wrong, or null when the message was sent or the owner cancelled. */
-  async #run(original: string, language: Language, chat: string, cancelled: AbortSignal, chatId: string): Promise<string | null> {
+  async #run(parts: BoxPart[], language: Language, chat: string, cancelled: AbortSignal, chatId: string): Promise<string | null> {
     const { page } = this.#parts;
-    const response = await this.#ask(original, language, chat, cancelled);
+    const original = shown(parts);
+    // The translator sees "@member1" for a mention and learns neither the name nor the id.
+    const { text, restore } = hideMentions(parts);
+    const response = await this.#ask(text, language, chat, cancelled);
     if (response === 'cancelled') return null;
     if (response === 'moved') return MOVED;
     if (response === 'timeout') return PROBLEMS.TIMEOUT;
     if (response.type === 'error') return PROBLEMS[response.code];
-    const translation = response.type === 'result' ? response.items[0]?.text : undefined;
-    if (!translation) return PROBLEMS.BAD_OUTPUT;
+    const answer = response.type === 'result' ? response.items[0]?.text : undefined;
+    if (!answer) return PROBLEMS.BAD_OUTPUT;
+    const translation = restore(answer);
+    if (!translation) return 'Çeviride bir etiket kayboldu ya da iki kez geçti. Yeniden deneyin.';
 
     const isHere = () => page.openChat()?.view === chat;
     if (!isHere()) return MOVED;
@@ -152,11 +158,16 @@ export class OutgoingInterceptor {
       const saved = await page.saveBox();
       if (!isHere()) return MOVED;
       if (saved === null || page.readBox()?.text !== original) return 'Yazı kutusu okunamadı.';
+      // Who each mention is, in the order of the Turkish text, from the box's own copy.
+      const mentions = parts.filter((part) => typeof part !== 'string');
+      const links = page.mentionsIn(saved);
+      if (links.length !== mentions.length) return 'Kutudaki etiketler okunamadı.';
+      mentions.forEach((mention, index) => { mention.link = links[index]; });
       const replaced = await page.replaceBox(translation, isHere);
       if (replaced === 'untouched') return isHere() ? 'Çeviri sürerken yazı değişti.' : MOVED;
-      const result = replaced === 'replaced' ? await page.send(translation, isHere) : 'failed';
+      const result = replaced === 'replaced' ? await page.send(shown(translation), isHere) : 'failed';
       if (result === 'sent') {
-        this.#parts.onSent(chatId, translation, original);
+        this.#parts.onSent(chatId, shown(translation), original);
         return null;
       }
       if (!isHere()) return `Gönderirken sohbet değişti. Önceki sohbete bakın. Türkçe yazınız: “${original}”`;

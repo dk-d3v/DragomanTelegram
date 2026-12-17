@@ -39,6 +39,9 @@
  *   after an emoji was typed, and then Enter sends. The picked or typed word is wrapped in a
  *   span[data-decoration-id]. .composer-wrapper has rich-input-expanded while the box is
  *   enlarged.
+ * - A mention in the box is a span with a [contenteditable=false] avatar and the name in
+ *   [data-node-view-content]; its copy is <a href="tg://user?id=…">. A pasted link of that
+ *   kind becomes a mention only for a member Telegram has loaded. A label "@name" is a user name.
  * - From the source: body has has-open-dialog while a dialog is open. Dialogs of the older
  *   kind (.Modal) take Enter on the document. Those of the newer kind, such as "Open link?",
  *   do not, and then Telegram sends the box although the dialog has the focus.
@@ -48,6 +51,7 @@
  * - The live page has no data-testid attributes, although the source has them.
  */
 import type { ContextMessage } from '../../shared/protocol.ts';
+import { shown, type BoxPart, type Mention } from './mentions.ts';
 
 const CHAT = '.messages-layout';
 const HEADER_TITLE = '.MiddleHeader .ChatInfo h3';
@@ -71,6 +75,9 @@ const COMPOSER_VISIBLE = '.composer-wrapper';
 const DIALOG_OPEN = 'has-open-dialog';
 const OLDER_DIALOG = '.Modal:not(.not-open)';
 /** What the editor adds for its own use; not part of the content. */
+/** The name inside a mention in the message box; the node also holds the member's avatar. */
+const MENTION_NAME = '[data-node-view-content]';
+const MENTION_LINK = 'a[href^="tg://user?id="]';
 const EDITOR_HELPERS = '.ProseMirror-trailingBreak, .ProseMirror-separator';
 const OTHER_FIELD = 'input, textarea, select, [contenteditable="true"]';
 
@@ -96,8 +103,10 @@ export interface ChatMessage {
 
 export interface BoxContent {
   text: string;
-  /** False when the box holds something the text leaves out, such as a mention or a table. */
+  /** False when the box holds something the text leaves out, such as a table. */
   isWhole: boolean;
+  /** The text with the mentions as parts of their own. */
+  parts: BoxPart[];
 }
 
 export class TelegramPage {
@@ -252,14 +261,25 @@ export class TelegramPage {
    * Replaces the whole content. `failed` means that the box was changed but does not hold
    * exactly the text, `untouched` that the chat or the text changed first.
    */
-  async replaceBox(text: string, isHere: () => boolean): Promise<'replaced' | 'untouched' | 'failed'> {
+  async replaceBox(content: string | BoxPart[], isHere: () => boolean): Promise<'replaced' | 'untouched' | 'failed'> {
     const box = this.messageBox();
     if (!box) return 'untouched';
-    const wanted = evenOut(text);
+    const wanted = evenOutParts(typeof content === 'string' ? [content] : content);
+    const names = (list: BoxPart[]) => JSON.stringify(list.filter((part) => typeof part !== 'string' && byLink(part)).map((part) => (part as Mention).name));
     const filled = await this.#fill(box, asHtml(wanted), isHere);
     if (filled !== 'filled') return filled;
-    const isReplaced = () => contentOf(box).text === wanted && [...box.children].every((line) => line.nodeName === 'P');
+    const isReplaced = () => {
+      const now = contentOf(box);
+      return now.text === shown(wanted) && names(now.parts) === names(wanted) && [...box.children].every((line) => line.nodeName === 'P');
+    };
     return (await until(() => this.messageBox() === box && isReplaced(), REPLACE_LIMIT_MS)) ? 'replaced' : 'failed';
+  }
+
+  /** The links of the mentions in a saved box, in order. */
+  mentionsIn(saved: string): string[] {
+    const copy = this.#document.createElement('template');
+    copy.innerHTML = saved;
+    return [...copy.content.querySelectorAll(MENTION_LINK)].map((link) => link.getAttribute('href')!);
   }
 
   /**
@@ -370,31 +390,33 @@ function textOf(element: Element): string {
 /** Elements inside a line that only format it. */
 const FORMATTING = new Set(['A', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'DEL', 'CODE', 'SUB', 'SUP', 'MARK', 'TG-SPOILER']);
 
-/** The box as plain text; a list keeps its numbers or dashes. */
+/** The box as text and mentions; a list keeps its numbers or dashes. */
 function contentOf(box: Element): BoxContent {
   let isWhole = true;
 
-  const inline = (node: Node): string => {
-    if (node.nodeType === 3) return node.nodeValue ?? '';
-    if (node.nodeType !== 1) return '';
+  const inline = (node: Node): BoxPart[] => {
+    if (node.nodeType === 3) return [node.nodeValue ?? ''];
+    if (node.nodeType !== 1) return [];
     const element = node as Element;
-    if (element.matches(EDITOR_HELPERS)) return '';
-    if (element.nodeName === 'BR') return '\n';
+    if (element.matches(EDITOR_HELPERS)) return [];
+    if (element.nodeName === 'BR') return ['\n'];
     const alt = element.nodeName === 'IMG' && element.getAttribute('alt');
-    if (alt) return alt;
+    if (alt) return [alt];
+    const name = element.querySelector(`:scope > ${MENTION_NAME}`);
+    if (name && element.querySelector(':scope > [contenteditable="false"]')) return [{ name: name.textContent ?? '' }];
     if (!FORMATTING.has(element.nodeName) && !element.hasAttribute('data-decoration-id')) isWhole = false;
-    return [...element.childNodes].map(inline).join('');
+    return [...element.childNodes].flatMap(inline);
   };
 
-  const lines = (block: Element): string[] => {
+  const lines = (block: Element): BoxPart[][] => {
     if (block.hasAttribute('hidden') || block.getAttribute('contenteditable') === 'false') return [];
     const children = [...block.children];
-    if (/^(P|PRE|H[1-6])$/.test(block.nodeName)) return [[...block.childNodes].map(inline).join('')];
+    if (/^(P|PRE|H[1-6])$/.test(block.nodeName)) return [[...block.childNodes].flatMap(inline)];
     if (/^(OL|UL)$/.test(block.nodeName)) {
       const start = Number(block.getAttribute('start') ?? 1);
       return children.flatMap((item, index) => {
-        const [first = '', ...rest] = lines(item);
-        return [(block.nodeName === 'OL' ? `${start + index}. ` : '- ') + first, ...rest];
+        const [first = [], ...rest] = lines(item);
+        return [[(block.nodeName === 'OL' ? `${start + index}. ` : '- '), ...first], ...rest];
       });
     }
     if (!/^(LI|DIV|BLOCKQUOTE)$/.test(block.nodeName)) isWhole = false;
@@ -403,8 +425,22 @@ function contentOf(box: Element): BoxContent {
 
   const blocks = [...box.children];
   if (blocks.some((block) => block.getAttribute('contenteditable') === 'false')) isWhole = false;
-  const text = evenOut(blocks.flatMap(lines).join('\n'));
-  return { text, isWhole };
+  const parts = evenOutParts(blocks.flatMap(lines).flatMap((line, index) => (index === 0 ? line : ['\n', ...line])));
+  return { text: shown(parts), isWhole, parts };
+}
+
+/** Joins neighbouring text and trims the whole, as evenOut does for plain text. */
+function evenOutParts(parts: BoxPart[]): BoxPart[] {
+  const joined: BoxPart[] = [];
+  for (const part of parts) {
+    const previous = joined.at(-1);
+    if (typeof part === 'string' && typeof previous === 'string') joined[joined.length - 1] = previous + part;
+    else joined.push(typeof part === 'string' ? part : { ...part });
+  }
+  const evened = joined.map((part) => (typeof part === 'string' ? part.replace(/\r\n?/g, '\n').replace(/[\t\u00a0]/g, ' ') : part));
+  if (typeof evened[0] === 'string') evened[0] = evened[0].trimStart();
+  if (typeof evened.at(-1) === 'string') evened[evened.length - 1] = (evened.at(-1) as string).trimEnd();
+  return evened.filter((part) => part !== '');
 }
 
 function isEmpty(box: Element): boolean {
@@ -416,10 +452,31 @@ function evenOut(text: string): string {
   return text.replace(/\r\n?/g, '\n').replace(/[\t\u00a0]/g, ' ').trim();
 }
 
-/** One paragraph per line. Spaces that HTML would drop are made ones that it keeps. */
-function asHtml(text: string): string {
-  const escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  return escaped.split('\n').map((line) => `<p>${line.replace(/^ | (?= )| $/g, '\u00a0')}</p>`).join('');
+/**
+ * A mention by user name is put back as "@name" text: Telegram makes that a mention by
+ * itself, while its editor turns a pasted link into a mention only for a member it has
+ * loaded. A member without a user name needs the link.
+ */
+function byLink(mention: Mention): boolean {
+  return !mention.name.startsWith('@');
+}
+
+/** One paragraph per line, mentions as Telegram's links. Spaces that HTML would drop are made ones that it keeps. */
+function asHtml(parts: BoxPart[]): string {
+  const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const keepSpaces = (text: string) => text.replace(/^ | (?= )| $/g, '\u00a0');
+  const lines: string[] = [''];
+  for (const part of parts) {
+    if (typeof part !== 'string') {
+      lines[lines.length - 1] += byLink(part) ? `<a href="${escape(part.link ?? '')}">${escape(part.name)}</a>` : escape(part.name);
+      continue;
+    }
+    part.split('\n').forEach((piece, index) => {
+      if (index > 0) lines.push('');
+      lines[lines.length - 1] += escape(piece);
+    });
+  }
+  return lines.map((line) => `<p>${keepSpaces(line)}</p>`).join('');
 }
 
 /** Resolves when the editor has heard of the selection. */

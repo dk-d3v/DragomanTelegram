@@ -491,6 +491,8 @@ development profile had lost its stored data in between, because the extension
 had been removed and loaded again there, which deletes an extension's storage.
 Translations stored by the Codex build under the same keys carry no `engine`
 mark and are not shown.
+A message sent in the test chat got its Turkish original under it, which was
+still there after the page was reloaded (contrast 8.3:1 on the owner's bubble).
 
 When Telegram answers the send button with a confirmation dialog, the
 translation stays in the box, because a yes would otherwise send the Turkish
@@ -536,11 +538,16 @@ The sister project's scheme is kept: the translator receives `@member1`,
 `@member2` in place of the mentions and learns neither the name nor the id; the
 translation is put back with real mentions; each mention has to be in the
 answer exactly once and has to be a real mention in the box afterwards,
-otherwise nothing is sent and the Turkish text stays with its mentions. How a
-mention is put back into this editor (pasted as `text/html` with the link, or
-another way) is found on the live page in phase 4 (Q6). Until that phase is
-built, a message box that holds a mention is not translated: Enter shows a
-notice and sends nothing.
+otherwise nothing is sent and the Turkish text stays with its mentions. Found on the live page on 2026-12-17 (Q6): in the box a mention is a node with
+the member's avatar and name, and the editor's own copy writes it as
+`<a href="tg://user?id=…">name</a>`. A pasted link of that kind becomes a mention
+again, but only for a member whose data Telegram has loaded; for another member
+it stays plain text. A member with a user name is shown as "@name", and "@name"
+in a message is a mention by itself in Telegram. The extension therefore puts a
+mention shown as "@name" back as that text and any other mention as the link,
+takes the links from the box's copy, and checks that every mention that needs a
+node has one afterwards. A message with one mention, and one with two mentions
+on two lines, were checked this way in a large group with sending blocked.
 
 ### Page self-check
 
@@ -659,7 +666,7 @@ translation dropped a word.
 | Q3 | Does Anthropic's page still say that `claude -p` on a Claude plan draws from the plan's normal limits? The sister project read it on 2026-12-16 ([Help Center 15036540](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)). | Answered 2026-12-16: yes. The page still says so for a login with a Claude plan; the monthly API credits it announces apply to API keys only |
 | Q4 | Is Haiku accurate enough on real chat text, or should the default be Sonnet at a higher delay? Open in the sister project too. | Phase 3; take the sister project's result if it exists by then |
 | Q5 | Can the extension read Telegram's "send with Enter or Ctrl+Enter" setting reliably? The source keeps it as `messageSendKeyCombo` in the page's IndexedDB under `tt-shared-state`. | Answered 2026-12-17: the label of the send button ends with "(Enter)" or "(Ctrl+Enter)". It was seen with the default setting and in the enlarged box, not with the setting changed |
-| Q6 | How is a mention put back into the message box so that it is a real mention? | Phase 4 |
+| Q6 | How is a mention put back into the message box so that it is a real mention? | Answered 2026-12-17: as a pasted `tg://user` link for a member Telegram has loaded, and as \"@name\" text for a member with a user name (section 3, Mentions) |
 | Q7 | Does this project's native host start from the development profile next to the sister project's, and does Telegram Web stay logged in there between runs? | Answered 2026-12-16: yes to both. The host starts from the development profile with both extensions loaded and both registrations in place, and the Telegram login survived closing the browser |
 | Q8 | In the enlarged message box, where Telegram sends on Ctrl+Enter, should the extension translate on Ctrl+Enter? F7 says Ctrl+Enter sends untranslated, so the two wishes meet in one key. | The owner; default is to leave the enlarged box alone |
 | Q9 | Does the owner want a per-chat mode that translates incoming messages only on request, for busy groups and channels? | The owner; not part of this version |

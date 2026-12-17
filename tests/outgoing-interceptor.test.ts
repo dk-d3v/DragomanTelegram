@@ -246,12 +246,47 @@ test('a text without a letter has nothing to translate and stays with Telegram',
   expect(requests).toEqual([]);
 });
 
-test('a box with a mention is not sent and says why', async () => {
-  editor.setHtml('<p>Selam <span>Ann</span></p>');
+const ann = '<a href="tg://user?id=111">Ann Lee</a>';
+
+test('mentioned members stay mentioned, and the translator learns neither their name nor their id', async () => {
+  editor.setHtml(`<p>${ann} pastayı getir</p>`);
+  editor.press('Enter');
+  expect(requests[0]!.text).toBe('@member1 pastayı getir');
+  let mentions: string[] = [];
+  editor.box.addEventListener('paste', () => setTimeout(() => { mentions = editor.mentions; }, 1));
+  answer(ok('Bring the cake, @member1')); await pause(400);
+  expect(editor.sent).toEqual(['Bring the cake, Ann Lee']);
+  expect(mentions).toEqual(['111:Ann Lee']);
+  expect(sentPairs).toEqual([['1000001', 'Bring the cake, Ann Lee', 'Ann Lee pastayı getir']]);
+});
+
+test('a translation that lost a mention, or has it twice, is not sent and the Turkish text keeps its mentions', async () => {
+  for (const translation of ['Bring the cake', 'Bring the cake, @member1 @member1']) {
+    editor.setHtml(`<p>${ann} pastayı getir</p>`);
+    editor.press('Enter');
+    answer(ok(translation)); await pause(100);
+    expect(editor.sent).toEqual([]);
+    expect(editor.mentions).toEqual(['111:Ann Lee']);
+    expect(status()).toContain('etiket');
+    editor.press('a');
+  }
+});
+
+test('when Telegram does not send, the mentions come back with the Turkish text', async () => {
+  editor.setHtml(`<p>${ann} pastayı getir</p>`); editor.blocked = true;
+  editor.press('Enter');
+  answer(ok('Bring the cake, @member1')); await pause(2700);
+  expect(editor.sent).toEqual([]);
+  expect(editor.text).toBe('Ann Lee pastayı getir');
+  expect(editor.mentions).toEqual(['111:Ann Lee']);
+});
+
+test('a box with something the text cannot carry, such as a table, is not sent and says why', async () => {
+  editor.setHtml('<p>Selam</p><table><tbody><tr><td>x</td></tr></tbody></table>');
   editor.press('Enter'); await pause(50);
   expect(requests).toEqual([]);
   expect(editor.sent).toEqual([]);
-  expect(status()).toContain('etiket');
+  expect(status()).toContain('çevrilemeyen');
 });
 
 test('while locked, typing, pasting, a second Enter and the send button have no effect', async () => {

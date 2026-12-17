@@ -31,7 +31,13 @@ export class FakeEditor {
     });
     this.box.addEventListener('copy', (event) => {
       event.preventDefault();
-      if (this.#selected && document.activeElement === this.box) (event as ClipboardEvent).clipboardData!.setData('text/html', this.box.innerHTML);
+      if (!this.#selected || document.activeElement !== this.box) return;
+      const copy = this.box.cloneNode(true) as HTMLElement;
+      for (const mention of copy.querySelectorAll('.m1')) {
+        const content = mention.querySelector('[data-id]')!;
+        mention.outerHTML = `<a href="tg://user?id=${content.getAttribute('data-id')}">${content.textContent}</a>`;
+      }
+      (event as ClipboardEvent).clipboardData!.setData('text/html', copy.innerHTML);
     });
     this.box.addEventListener('keydown', (event) => {
       if (event.key === 'Backspace' && this.#selected && document.activeElement === this.box) this.set('');
@@ -51,6 +57,10 @@ export class FakeEditor {
     return this.text === '' && this.box.children.length === 1;
   }
 
+  get mentions(): string[] {
+    return [...this.box.querySelectorAll('.m1 [data-id]')].map((m) => `${m.getAttribute('data-id')}:${m.textContent}`);
+  }
+
   get text(): string {
     return [...this.box.children].map((line) => line.textContent).join('\n');
   }
@@ -60,7 +70,8 @@ export class FakeEditor {
   }
 
   setHtml(html: string): void {
-    this.box.innerHTML = html;
+    this.box.innerHTML = html.replace(/<a href="tg:\/\/user\?id=(\d+)">([^<]*)<\/a>/g,
+      '<span class="m1"><span contenteditable="false"><span class="Avatar" data-peer-id="$1"></span></span><span data-node-view-content=""><span data-node-view-content="" data-id="$1">$2</span></span></span>');
     for (const line of this.box.querySelectorAll('p:empty')) line.innerHTML = '<br class="ProseMirror-trailingBreak">';
     this.#selected = false;
     const state = this.isEmpty ? 'record' : this.state;
