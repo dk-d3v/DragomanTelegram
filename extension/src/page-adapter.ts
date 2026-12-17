@@ -84,8 +84,11 @@ const MENTION_NAME = '[data-node-view-content]';
 const MENTION_LINK = 'a[href^="tg://user?id="]';
 const EDITOR_HELPERS = '.ProseMirror-trailingBreak, .ProseMirror-separator';
 const NO_COMPOSER = '.middle-column-footer.no-composer';
-/** The bubble of a message that has text, as Telegram marks it. */
-const TEXT_BUBBLE = '.message-content.text';
+/**
+ * The bubble of a message that has text, as Telegram marks it. Polls, places and fact checks
+ * carry the mark without the text element, and a photo's caption is not needed to judge.
+ */
+const TEXT_BUBBLE = '.message-content.text:not(.poll):not(.media):not(.has-fact-check)';
 /** A chat, or a topic of it; other views such as pinned or scheduled messages have lists of their own. */
 const PLAIN_VIEW = /^#-?\d+(?:_-?\d+)?$/;
 /** Parts without which a translated message cannot be put in the box and sent. */
@@ -298,14 +301,23 @@ export class TelegramPage {
     const box = this.messageBox();
     if (!box) return 'untouched';
     const wanted = evenOutParts(typeof content === 'string' ? [content] : content);
-    const names = (list: BoxPart[]) => JSON.stringify(list.filter((part) => typeof part !== 'string' && byLink(part)).map((part) => (part as Mention).name));
-    const filled = await this.#fill(box, asHtml(wanted), isHere);
-    if (filled !== 'filled') return filled;
-    const isReplaced = () => {
-      const now = contentOf(box);
-      return now.text === shown(wanted) && names(now.parts) === names(wanted) && [...box.children].every((line) => line.nodeName === 'P');
+    const names = (list: BoxPart[], asText: (mention: Mention) => boolean) =>
+      JSON.stringify(list.filter((part): part is Mention => typeof part !== 'string' && !asText(part)).map(({ name }) => name));
+    const attempt = async (asText: (mention: Mention) => boolean) => {
+      const filled = await this.#fill(box, asHtml(wanted, asText), isHere);
+      if (filled !== 'filled') return filled;
+      const isReplaced = () => {
+        const now = contentOf(box);
+        return now.text === shown(wanted) && names(now.parts, asText) === names(wanted, asText) && [...box.children].every((line) => line.nodeName === 'P');
+      };
+      return (await until(() => this.messageBox() === box && isReplaced(), REPLACE_LIMIT_MS)) ? 'replaced' : 'failed';
     };
-    return (await until(() => this.messageBox() === box && isReplaced(), REPLACE_LIMIT_MS)) ? 'replaced' : 'failed';
+    // Every mention goes in as the member it was, by id. Telegram's editor takes that only for a
+    // member it knows in full; a mention by user name then goes back as "@name" text, which
+    // Telegram turns into a mention when it sends. A label that cannot be a user name never does.
+    const first = await attempt(() => false);
+    const hasUserName = wanted.some((part) => typeof part !== 'string' && isUserName(part.name));
+    return first === 'failed' && hasUserName && isHere() ? attempt((mention) => isUserName(mention.name)) : first;
   }
 
   /** The links of the mentions in a saved box, in order. */
@@ -526,23 +538,19 @@ function evenOut(text: string): string {
   return text.replace(/\r\n?/g, '\n').replace(/[\t\u00a0]/g, ' ').trim();
 }
 
-/**
- * A mention by user name is put back as "@name" text: Telegram makes that a mention by
- * itself, while its editor turns a pasted link into a mention only for a member it has
- * loaded. A member without a user name needs the link.
- */
-function byLink(mention: Mention): boolean {
-  return !mention.name.startsWith('@');
+/** True for "@name" where name has the form of a Telegram user name, which a display name may only imitate. */
+function isUserName(label: string): boolean {
+  return /^@[A-Za-z](?:[A-Za-z0-9_]{3,30})[A-Za-z0-9]$/.test(label);
 }
 
 /** One paragraph per line, mentions as Telegram's links. Spaces that HTML would drop are made ones that it keeps. */
-function asHtml(parts: BoxPart[]): string {
+function asHtml(parts: BoxPart[], asText: (mention: Mention) => boolean = () => false): string {
   const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const keepSpaces = (text: string) => text.replace(/^ | (?= )| $/g, '\u00a0');
   const lines: string[] = [''];
   for (const part of parts) {
     if (typeof part !== 'string') {
-      lines[lines.length - 1] += byLink(part) ? `<a href="${escape(part.link ?? '')}">${escape(part.name)}</a>` : escape(part.name);
+      lines[lines.length - 1] += asText(part) ? escape(part.name) : `<a href="${escape(part.link ?? '')}">${escape(part.name)}</a>`;
       continue;
     }
     part.split('\n').forEach((piece, index) => {

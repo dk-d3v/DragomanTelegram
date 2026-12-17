@@ -79,6 +79,19 @@ describe('mentions', () => {
     expect(editor.mentions).toEqual(['111:Ann Lee']);
   });
 
+  test('a mention by user name that the editor knows stays a mention of that very member', async () => {
+    editor.setHtml('<p>Selam <a href="tg://user?id=333">@bob_k</a></p>');
+    const parts = ['Hi ', { name: '@bob_k', link: 'tg://user?id=333' }];
+    expect(await page.replaceBox(parts, here)).toBe('replaced');
+    expect(editor.mentions).toEqual(['333:@bob_k']);
+  });
+
+  test('a display name that starts with "@" but is no user name never goes back as text', async () => {
+    editor.setHtml('<p>Selam <a href="tg://user?id=444">@bo</a></p>');
+    editor.distort = (html) => html.replace(/<a href="tg:\/\/user\?id=444">([^<]*)<\/a>/, '$1');
+    expect(await page.replaceBox(['Hi ', { name: '@bo', link: 'tg://user?id=444' }], here)).toBe('failed');
+  });
+
   test('a name that is there as text but not as a mention fails', async () => {
     editor.setHtml(`<p>Selam ${ann}</p>`);
     editor.distort = (html) => html.replace(/<a [^>]*>([^<]*)<\/a>/, '$1');

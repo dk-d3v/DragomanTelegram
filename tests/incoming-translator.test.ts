@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { IncomingTranslator, type MessageState } from '../extension/src/incoming-translator.ts';
 import type { Language } from '../extension/src/settings.ts';
 import { TranslationCache } from '../extension/src/translation-cache.ts';
+import { UsageLimit } from '../extension/src/usage-limit.ts';
 import type { ContextMessage, HostResponse, TranslationItem } from '../shared/protocol.ts';
 // ContextMessage is the type of what reaches the translator.
 import { FakeStorage } from './fake-storage.ts';
@@ -43,12 +44,13 @@ function start(): void {
     draw: (id: string, state: MessageState, act: () => void) => { drawn.push({ chat, id, state, act }); },
     remove: (id: string) => { drawn.push({ chat, id, state: 'removed', act: () => {} }); },
   };
+  const usage = new UsageLimit((detail) => limits.push(detail));
   const cache = new TranslationCache(storage, () => translator.scan());
   translator = new IncomingTranslator({
     page, view: messageView, cache,
     language: () => language,
     contextSize: () => contextSize,
-    onLimit: (detail) => limits.push(detail),
+    onAnswer: (response) => usage.see(response),
     send: async (items, used, context) => {
       sent.push({ items, language: used.name, context });
       return answer(items);
@@ -121,6 +123,15 @@ test('a new message of the partner is translated', async () => {
   await open('7', [{ id: '1' }]);
   await show({ id: '1' }, { id: '2', text: 'Hello' });
   expect(texts().at(-1)).toEqual(['Hello']);
+});
+
+test('a new message whose caption comes later, as an album may, is translated when the caption is there', async () => {
+  await open('7', [{ id: '1', author: 'owner' }]);
+  await show({ id: '1', author: 'owner' }, { id: '2', text: null });
+  expect(texts()).toEqual([]);
+  await show({ id: '1', author: 'owner' }, { id: '2', text: 'Look at these' });
+  expect(texts()).toEqual([['Look at these']]);
+  expect(last('2')).toEqual({ status: 'done', text: 'TR Look at these' });
 });
 
 test('an edited message is translated again', async () => {

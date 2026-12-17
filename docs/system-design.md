@@ -543,10 +543,17 @@ the member's avatar and name, and the editor's own copy writes it as
 `<a href="tg://user?id=…">name</a>`. A pasted link of that kind becomes a mention
 again, but only for a member whose data Telegram has loaded; for another member
 it stays plain text. A member with a user name is shown as "@name", and "@name"
-in a message is a mention by itself in Telegram. The extension therefore puts a
-mention shown as "@name" back as that text and any other mention as the link,
-takes the links from the box's copy, and checks that every mention that needs a
-node has one afterwards. A message with one mention, and one with two mentions
+in a message is a mention by itself in Telegram. The extension therefore puts
+every mention back as its link first, taken from the box's copy, and checks that
+each became a node. Only when one did not, and only for a label that has the
+form of a Telegram user name (a letter, then 5 to 32 letters, digits and
+underscores), does it try once more with that label as "@name" text. A display
+name that starts with "@" but cannot be a user name, such as "@bo", is never put
+back as text, since Telegram would then mention whoever owns that user name;
+such a message is not sent. A display name that has the exact form of a user
+name and belongs to a member the editor does not know in full still goes back
+as text; that case is left (Telegram's source, `util/tiptap/extensions/mention.tsx`,
+2026-12-17). A message with one mention, and one with two mentions
 on two lines, were checked this way in a large group with sending blocked. With the owner's agreement one
 message with a mention was then sent in each of two large public groups. In the
 first, the group's admins (most likely an anti-spam bot) removed it and kept the
@@ -582,6 +589,14 @@ the test chat carries Telegram's `text` class; photo, sticker and emoji-only
 bubbles do not, by Telegram's source (`buildContentClassName`); polls and
 venues do, without text. The pinned and scheduled views were not opened on the
 live page; their hash forms come from the review.
+
+Follow-ups after phase 5, 2026-12-17: the content script runs at
+`document_start`, before Telegram's own code, and holds a plain Enter back for
+the few milliseconds in which the chats' languages are read, so that no Turkish
+text goes out untranslated while the tab loads. A new message whose text (an
+album's caption) appears after its first scan is translated when the text
+comes; a unit test shows this. Polls, places and fact checks are left out of the
+self-check's text count, from Telegram's `buildContentClassName`.
 
 No request names anyone. Every request hides the people it mentions: mentions in
 the box, mentions in the messages of the context and of incoming items (marked
@@ -655,7 +670,7 @@ Failure cases and the response:
 | Service worker stopped by Chrome | An open native connection keeps it alive. If it stops anyway, the content script's next request starts it again and it reconnects. |
 | Extension reloaded while a Telegram tab is open | The content script in the open tab notices that its extension is gone and asks for a page reload. Until then Enter sends nothing and says so; letting it through would send the Turkish text. |
 | Worker hangs | Request times out; the worker is killed and replaced. |
-| Usage limit reached | `USAGE_LIMIT` shown once in the chat header, not on every message. The owner can still send with Ctrl+Enter. |
+| Usage limit reached | `USAGE_LIMIT` shown once in the chat header, not on every message, and gone as soon as an incoming or an outgoing translation works again. The owner can still send with Ctrl+Enter. A translation for sending that does not come in time is recorded as `TIMEOUT` for the status panel. |
 | Telegram page changed | Page self-check names the missing part in the chat; Enter is left to Telegram only while a part needed for sending is missing. |
 | The page is Web K | The extension shows one notice with a link to Web A and changes nothing. |
 | Chat switched while a translation is running | An incoming result is cached and drawn only if its message is still on the page. An outgoing result is discarded and the Turkish text is restored in the box of the chat it was typed in, or dropped with a notice if that is not possible. |

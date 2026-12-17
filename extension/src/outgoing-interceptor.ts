@@ -24,6 +24,8 @@ interface Parts {
   /** Told just before a translated message is sent; the answer takes it back when it did not go out. */
   onSending: (chatId: string, translation: string, original: string) => () => void;
   answerLimitMs?: number;
+  /** Hears that a translation for sending did not come in time; the host does not know of it. */
+  onTimeout?: () => void;
 }
 
 /**
@@ -148,7 +150,10 @@ export class OutgoingInterceptor {
     const response = await this.#ask(masked, language, context, chat, cancelled);
     if (response === 'cancelled') return null;
     if (response === 'moved') return MOVED;
-    if (response === 'timeout') return PROBLEMS.TIMEOUT;
+    if (response === 'timeout') {
+      this.#parts.onTimeout?.();
+      return PROBLEMS.TIMEOUT;
+    }
     if (response.type === 'error') return PROBLEMS[response.code];
     const answer = response.type === 'result' ? response.items[0]?.text : undefined;
     if (!answer) return PROBLEMS.BAD_OUTPUT;

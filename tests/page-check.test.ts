@@ -103,6 +103,12 @@ describe('missing parts', () => {
     expect(page.missingParts()).toEqual([]);
   });
 
+  test.each(['poll', 'media'])('bubbles marked as text that are a %s, such as polls and places, raise no alarm', (kind) => {
+    for (const content of document.querySelectorAll('.message-content')) content.classList.add(kind);
+    for (const text of document.querySelectorAll('.text-content')) text.remove();
+    expect(page.missingParts()).toEqual([]);
+  });
+
   test('text bubbles whose text is not found are reported, also when there are only three', () => {
     document.body.innerHTML = html;
     for (const text of document.querySelectorAll('.text-content')) text.remove();

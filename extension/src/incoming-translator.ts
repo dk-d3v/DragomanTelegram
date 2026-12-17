@@ -33,7 +33,8 @@ interface Parts {
   language: () => Language | null;
   contextSize: () => number;
   /** Told once when the usage limit is reached, and with null when translating works again. */
-  onLimit: (detail: string | null) => void;
+  /** Hears every answer, so that the usage limit can be followed over incoming and outgoing translations. */
+  onAnswer: (response: HostResponse) => void;
   send: (items: TranslationItem[], language: Language, context: ContextMessage[]) => Promise<HostResponse>;
 }
 
@@ -64,7 +65,6 @@ export class IncomingTranslator {
   readonly #states = new Map<string, MessageState>();
   /** The wording each state belongs to. */
   readonly #texts = new Map<string, string>();
-  #isLimited = false;
   #batch: Job[] = [];
   #batchTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -178,10 +178,7 @@ export class IncomingTranslator {
     const context = jobs[0]!.context.map(({ mentions, ...line }) => ({ ...line, text: mask.hide(line.text, mentions) }));
     const response = await this.#parts.send(items, language, context);
     const isLimited = response.type === 'error' && response.code === 'USAGE_LIMIT';
-    if (isLimited !== this.#isLimited && (isLimited || response.type === 'result')) {
-      this.#isLimited = isLimited;
-      this.#parts.onLimit(isLimited ? response.message : null);
-    }
+    this.#parts.onAnswer(response);
     jobs.forEach(({ key, asked }, index) => {
       const text = this.#texts.get(key)!;
       if (response.type === 'result') {

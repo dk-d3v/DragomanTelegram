@@ -18,6 +18,7 @@ let enabled: boolean;
 let used: string[];
 let sentPairs: [string, string, string][];
 let wrongKey: boolean | null;
+let timeouts: number;
 
 const ok = (text: string): HostResponse => ({ id: 'x', type: 'result', ms: 1, items: [{ key: 'box', text }] });
 const status = () => document.querySelector('.tt-compose')?.textContent ?? '';
@@ -30,7 +31,7 @@ beforeEach(() => {
   location.hash = '#1000001';
   const page = new TelegramPage(document);
   editor = new FakeEditor();
-  requests = []; enabled = true; wrongKey = null; used = []; sentPairs = [];
+  requests = []; enabled = true; wrongKey = null; used = []; sentPairs = []; timeouts = 0;
   interceptor = new OutgoingInterceptor({
     window, page, view: new ComposeView(page),
     language: () => (enabled ? { id: 'en', name: 'İngilizce', prompt: 'p' } : null),
@@ -46,6 +47,7 @@ beforeEach(() => {
       return () => { sentPairs.pop(); };
     },
     answerLimitMs: 300,
+    onTimeout: () => { timeouts++; },
   });
   interceptor.attach();
 });
@@ -68,6 +70,15 @@ test('Enter translates the text and sends the translation once', async () => {
   expect(locked()).toBe(false);
   expect(status()).toBe('');
   expect(sentPairs).toEqual([['1000001', 'Hello', 'Merhaba']]);
+});
+
+test('a translation that does not come in time is told, so that the status panel can show it', async () => {
+  editor.set('Merhaba');
+  editor.press('Enter');
+  await pause(450);
+  expect(timeouts).toBe(1);
+  expect(editor.sent).toEqual([]);
+  expect(editor.text).toBe('Merhaba');
 });
 
 test('Enter with the focus outside the box is caught too, because Telegram would send the Turkish text', async () => {

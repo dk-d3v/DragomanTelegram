@@ -6,12 +6,13 @@ import { IncomingTranslator } from './incoming-translator.ts';
 import { MessageView } from './message-view.ts';
 import { showNotice, type Notice } from './notice.ts';
 import { Originals } from './originals.ts';
-import { recordPageProblem } from './diagnostics.ts';
+import { recordError, recordPageProblem } from './diagnostics.ts';
 import { OutgoingInterceptor } from './outgoing-interceptor.ts';
 import { PageCheck } from './page-check.ts';
 import { isNeededForSending, TelegramPage } from './page-adapter.ts';
 import type { Language } from './settings.ts';
 import { TranslationCache } from './translation-cache.ts';
+import { UsageLimit } from './usage-limit.ts';
 import { WorkerConnection } from './worker-connection.ts';
 
 const SCAN_DELAY_MS = 50;
@@ -19,16 +20,36 @@ const SCAN_DELAY_MS = 50;
 const page = new TelegramPage(document);
 const reload = { text: 'Sayfayı yenile', run: () => location.reload() };
 
+/** This script runs before the page is built, so that no Enter reaches Telegram before it; drawing waits for the page. */
+function whenReady(run: () => void): void {
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run, { once: true });
+  else run();
+}
+
 keepButtonKeys(window);
 if (location.pathname.startsWith('/a/')) start();
 else if (location.pathname.startsWith('/k/')) {
-  showNotice(page, {
+  whenReady(() => showNotice(page, {
     text: 'Telegram Translate bu Telegram sürümünde (Web K) çalışmaz.',
     action: { text: "Web A'yı aç", run: () => location.assign('https://web.telegram.org/a/') },
-  });
+  }));
+}
+
+/** True for a plain Enter that Telegram would take as "send", which is anywhere but in another field. */
+function isSendKey(event: KeyboardEvent): boolean {
+  const isOtherField = event.target instanceof Element && event.target.closest('input, textarea') !== null;
+  return event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !isOtherField;
 }
 
 function start(): void {
+  // Until the chats' languages are read, it is not known whether Enter must translate, so it is held back.
+  const holdEnter = (event: KeyboardEvent) => {
+    if (!isSendKey(event)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  window.addEventListener('keydown', holdEnter, true);
+
   let connectionNotice: Notice | null = null;
   let sendKeyNotice: Notice | null = null;
   let storageNotice: Notice | null = null;
@@ -36,6 +57,7 @@ function start(): void {
   let pageNotice: Notice | null = null;
   /** A chat without a language needs no word about translating. */
   const drawNotice = () => {
+    if (!document.body) return; // Drawn again once the page is there.
     const forTranslation = currentLanguage() ? (connectionNotice ?? sendKeyNotice ?? limitNotice) : null;
     // A page notice stands also where the chat itself was not found; a replaced extension comes first.
     const outdated = connection.isOutdated ? connectionNotice : null;
@@ -85,17 +107,20 @@ function start(): void {
   const cache = new TranslationCache(chrome.storage.local, () => scanSoon());
   const originals = new Originals(page, view, cache, () => currentLanguage() !== null);
 
+  // Shown once in the header, and gone as soon as a translation either way works again.
+  const usage = new UsageLimit((detail) => {
+    const text = `Claude kullanım sınırına ulaşıldı${detail ? ` (${detail})` : ''}. Çevirmeden göndermek için Ctrl+Enter'a basın.`;
+    limitNotice = detail === null ? null : { text };
+    drawNotice();
+  });
+
   const translator = new IncomingTranslator({
     page,
     view,
     cache,
     language: currentLanguage,
     contextSize: () => chats.settings.contextSize,
-    onLimit: (detail) => {
-      const text = `Claude kullanım sınırına ulaşıldı${detail ? ` (${detail})` : ''}. Çevirmeden göndermek için Ctrl+Enter'a basın.`;
-      limitNotice = detail === null ? null : { text };
-      drawNotice();
-    },
+    onAnswer: (response) => usage.see(response),
     send: (items, language, context) =>
       connection.request({ type: 'translate', priority: 'incoming', direction: 'toOwner', ...wording(language), context, items }),
   });
@@ -107,8 +132,14 @@ function start(): void {
     // While a part that sending needs is missing, Enter is left to Telegram, and the notice says so.
     language: () => (pageCheck.problem?.some(isNeededForSending) ? null : currentLanguage()),
     context: () => page.contextBefore(null, chats.settings.contextSize),
-    translate: (text, language, context, signal) =>
-      connection.request({ type: 'translate', priority: 'outgoing', direction: 'toPartner', ...wording(language), context, items: [{ key: 'box', text }] }, signal),
+    translate: async (text, language, context, signal) => {
+      const response = await connection.request({ type: 'translate', priority: 'outgoing', direction: 'toPartner', ...wording(language), context, items: [{ key: 'box', text }] }, signal);
+      usage.see(response);
+      return response;
+    },
+    onTimeout: () => {
+      recordError(chrome.storage.local, 'TIMEOUT', 'Gönderilecek mesajın çevirisi zamanında gelmedi.').catch(() => {});
+    },
     onSendKey: (isEnter) => {
       sendKeyNotice = isEnter ? null : { text: 'Telegram, mesajı Ctrl+Enter ile gönderecek biçimde ayarlı. Çeviri için Telegram ayarlarından Enter ile göndermeyi seçin.' };
       drawNotice();
@@ -134,6 +165,7 @@ function start(): void {
   function scanSoon(): void {
     scanTimer ??= setTimeout(() => {
       scanTimer = undefined;
+      if (!document.body) return; // The page is still being built; DOMContentLoaded scans again.
       connection.check();
       drawControl();
       // A tab whose extension was replaced can no longer translate; its notice asks for a reload.
@@ -149,14 +181,17 @@ function start(): void {
 
   chats.load().then(
     () => {
+      window.removeEventListener('keydown', holdEnter, true);
       new MutationObserver(scanSoon).observe(document.documentElement, { childList: true, subtree: true });
       connection.open();
-      scanSoon();
+      whenReady(scanSoon);
       cache.trim().catch((error: unknown) => console.warn('Old translations could not be removed:', error));
     },
     () => {
+      // Without the settings nothing is translated; Enter goes back to Telegram, and the notice says why.
+      window.removeEventListener('keydown', holdEnter, true);
       storageNotice = { text: 'Çeviri ayarları okunamadı.', action: reload };
-      drawNotice();
+      whenReady(drawNotice);
     },
   );
 }
