@@ -33,6 +33,16 @@
   border-top: 0;
 }
 
+/* A translation of hidden text is blurred like Telegram's own spoiler until it is shown. */
+.tt-translation[data-concealed='true'] .tt-text {
+  filter: blur(5px);
+  user-select: none;
+}
+
+.tt-reveal {
+  margin-inline-start: 4px;
+}
+
 /* Translate again: a small circle arrow after the text, quiet until it is pointed at. */
 .tt-again {
   display: inline-block;

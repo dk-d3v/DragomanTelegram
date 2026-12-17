@@ -313,6 +313,40 @@ input[type='radio'] {
   margin-top: 16px;
 }
 
+/* The status sits under the form, on the same sheet. */
+#status {
+  grid-column: 2;
+  padding: 24px 40px 32px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--sheet);
+}
+
+dl {
+  margin: 12px 0 20px;
+}
+
+dl div {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 5fr);
+  gap: 4px 24px;
+  padding: 10px 0;
+  border-bottom: 1px dashed var(--rule);
+}
+
+dt {
+  color: var(--soft);
+}
+
+dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+#status-check[aria-busy='true'] {
+  cursor: progress;
+}
+
 @media (max-width: 900px) {
   main {
     grid-template-columns: minmax(0, 1fr);
@@ -324,8 +358,18 @@ input[type='radio'] {
     position: static;
   }
 
-  form {
+  form,
+  #status {
     padding: 0 20px 24px;
+  }
+
+  #status {
+    grid-column: 1;
+    padding-top: 8px;
+  }
+
+  dl div {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .language {

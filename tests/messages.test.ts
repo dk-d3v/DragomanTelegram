@@ -211,6 +211,20 @@ describe('drawing a translation', () => {
     expect(block('103')[0]!.querySelector('.tt-label')!.textContent).toBe('Türkçe aslı: ');
   });
 
+  test('the translation of a message with hidden text stays hidden until the owner asks', () => {
+    query('#message-102 .text-content').insertAdjacentHTML('afterbegin', '<span data-entity-type="MessageEntitySpoiler"><span>secret</span></span>');
+    view.draw('102', { status: 'done', text: 'gizli şey' }, () => {});
+    const shown = block('102')[0]!;
+    expect(shown.dataset.concealed).toBe('true');
+    const reveal = [...shown.querySelectorAll('button')].find((button) => button.textContent === 'Göster')!;
+    expect(shown.querySelector('.tt-text')!.getAttribute('aria-hidden')).toBe('true');
+    reveal.click();
+    expect(block('102')[0]!.dataset.concealed).toBeUndefined();
+    expect(block('102')[0]!.querySelector('.tt-text')!.hasAttribute('aria-hidden')).toBe(false);
+    view.draw('102', { status: 'done', text: 'gizli şey' }, () => {});
+    expect(block('102')[0]!.dataset.concealed).toBeUndefined(); // Not hidden again by a redraw.
+  });
+
   test('a message that left the page is skipped', () => {
     expect(() => view.draw('999', { status: 'pending' }, () => {})).not.toThrow();
   });

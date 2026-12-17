@@ -17,10 +17,12 @@ export const PROBLEMS: Record<ErrorCode, string> = {
 
 /** Draws the state of a translation inside the bubble, under the text of the message. */
 export class MessageView {
-  readonly #page: Pick<TelegramPage, 'bubbleContent'>;
+  readonly #page: Pick<TelegramPage, 'bubbleContent' | 'hasHiddenText'>;
+  /** Messages whose hidden text the owner has shown, by the block of their translation. */
+  readonly #revealed = new WeakSet<Element>();
   readonly #drawn = new WeakMap<Element, MessageState>();
 
-  constructor(page: Pick<TelegramPage, 'bubbleContent'>) {
+  constructor(page: Pick<TelegramPage, 'bubbleContent' | 'hasHiddenText'>) {
     this.#page = page;
   }
 
@@ -38,6 +40,7 @@ export class MessageView {
       return;
     }
     if (current && JSON.stringify(this.#drawn.get(current)) === JSON.stringify(state)) return;
+    const isRevealed = current !== null && this.#revealed.has(current);
 
     const document = content.ownerDocument;
     const block = document.createElement('div');
@@ -56,6 +59,20 @@ export class MessageView {
       text.className = 'tt-text';
       text.textContent = state.text;
       block.append(label, text);
+      // The sender hid part of the text; so is its translation, until the owner asks.
+      if (state.status === 'done' && !isRevealed && this.#page.hasHiddenText(id)) {
+        block.dataset.concealed = 'true';
+        text.setAttribute('aria-hidden', 'true');
+        const reveal = actionButton(document, 'Göster', () => {
+          delete block.dataset.concealed;
+          text.removeAttribute('aria-hidden');
+          reveal.remove();
+          this.#revealed.add(block);
+        });
+        reveal.classList.add('tt-reveal');
+        reveal.setAttribute('aria-label', 'Gizli metnin çevirisini göster');
+        block.append(reveal);
+      }
     }
     if (state.status === 'done') {
       const again = actionButton(document, '', act);
@@ -69,6 +86,7 @@ export class MessageView {
       block.append(`${PROBLEMS[state.code]}${detail} `, actionButton(document, 'Tekrar dene', act));
     }
     this.#drawn.set(block, state);
+    if (isRevealed) this.#revealed.add(block);
     if (current) current.replaceWith(block);
     else content.append(block);
   }

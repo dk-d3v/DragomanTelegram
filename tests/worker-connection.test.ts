@@ -41,6 +41,20 @@ test('a reloaded extension is reported once the old script loses its port', asyn
   expect(await connection.request({ type: 'status' })).toMatchObject({ code: 'HOST_UNREACHABLE' });
 });
 
+test('a replaced extension says so', () => {
+  const { connection, replaceExtension } = setup();
+  expect(connection.isOutdated).toBe(false);
+  replaceExtension();
+  connection.check();
+  expect(connection.isOutdated).toBe(true);
+});
+
+test('the status panel is opened through the service worker, since a page cannot open it', () => {
+  const { connection, ports } = setup();
+  connection.openStatus();
+  expect(ports[0].sent).toEqual([{ openStatus: true }]);
+});
+
 test('aborting a request tells the service worker', () => {
   const { connection, ports } = setup();
   const abort = new AbortController();

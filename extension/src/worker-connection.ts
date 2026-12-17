@@ -25,6 +25,11 @@ export class WorkerConnection {
     this.#isValid = isValid;
   }
 
+  /** True once this script no longer belongs to the installed extension; the page has to be reloaded. */
+  get isOutdated(): boolean {
+    return this.#isOutdated;
+  }
+
   /** Chrome does not tell a page that its extension was reloaded or removed, so this has to be asked. */
   check(): void {
     if (this.#isValid() || this.#isOutdated) return;
@@ -64,6 +69,12 @@ export class WorkerConnection {
   #failWaiting(): void {
     for (const resolve of this.#waiting.values()) resolve(unreachable(''));
     this.#waiting.clear();
+  }
+
+  /** Opens the options page at its status panel; a page cannot do that itself. */
+  openStatus(): void {
+    this.open();
+    this.#port?.postMessage({ openStatus: true });
   }
 
   request(request: RequestBody, signal?: AbortSignal): Promise<HostResponse> {

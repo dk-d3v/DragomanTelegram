@@ -62,6 +62,8 @@ const MESSAGE = '.message-list-item';
 const CONTENT = '.content-inner';
 const TEXT = '.text-content';
 const NOT_TEXT = '.MessageMeta, .Reactions';
+/** Text that the sender hid until the reader asks. */
+const SPOILER = '[data-entity-type="MessageEntitySpoiler"]';
 const SENDER_GROUP = '.sender-group-container';
 /** Telegram's marks on a mention in a message: by user name, and of a member without one. */
 const MENTION_IN_MESSAGE = '[data-entity-type="MessageEntityMention"], [data-entity-type="MessageEntityMentionName"]';
@@ -81,6 +83,7 @@ const OLDER_DIALOG = '.Modal:not(.not-open)';
 const MENTION_NAME = '[data-node-view-content]';
 const MENTION_LINK = 'a[href^="tg://user?id="]';
 const EDITOR_HELPERS = '.ProseMirror-trailingBreak, .ProseMirror-separator';
+const NO_COMPOSER = '.middle-column-footer.no-composer';
 const OTHER_FIELD = 'input, textarea, select, [contenteditable="true"]';
 
 const SELECTION_LIMIT_MS = 200;
@@ -171,6 +174,11 @@ export class TelegramPage {
       const sender = senders[index];
       return sender ? { ...message, speaker: partners.indexOf(sender) + 1 } : message;
     });
+  }
+
+  /** True when the sender hid part of the text, which a translation must not show at once. */
+  hasHiddenText(id: string): boolean {
+    return Boolean(this.#message(id)?.querySelector(`${TEXT} ${SPOILER}`));
   }
 
   /** The element inside the bubble that a translation can be appended to. */
@@ -318,6 +326,38 @@ export class TelegramPage {
   /** True for an event that this class made to work the message box. */
   isOwnEvent(event: Event): boolean {
     return this.#ownEvents.has(event);
+  }
+
+  /**
+   * The parts of the open chat that this module cannot find, in the owner's words (system
+   * design, "Page self-check"). A chat that is loading or empty, and a channel in which the
+   * owner cannot write, are in order.
+   */
+  missingParts(): string[] {
+    if (!/^#-?\d+/.test(this.#document.location.hash)) return [];
+    const chat = this.#chat();
+    if (!chat) return ['açık sohbet'];
+    const missing: string[] = [];
+    if (!chat.querySelector(HEADER_TITLE) || !chat.querySelector(HEADER_TOOLS)) missing.push('sohbet başlığı');
+
+    if (!chat.querySelector(NO_COMPOSER)) {
+      if (!this.messageBox()) missing.push('mesaj kutusu');
+      else if (!this.#sendButton()) missing.push('gönder düğmesi');
+    }
+
+    const list = this.#list();
+    if (!list) return [...missing, 'mesaj listesi'];
+    const content = list.querySelector(':scope > .Transition_slide > .messages-container');
+    if (!content) return missing; // Loading, or a chat without messages.
+    // A chat may hold few messages, so a verdict on them needs enough of them.
+    const rows = content.querySelectorAll(':scope > * > *:not(.sticky-date)');
+    const messages = [...list.querySelectorAll(`${MESSAGE}[data-message-id]`)];
+    if (rows.length >= 3 && messages.length === 0) return [...missing, 'mesajlar'];
+    const bubbles = messages.filter((message) => message.classList.contains('Message'));
+    // Ten, so that a run of photos or stickers without text raises no alarm.
+    if (bubbles.length >= 10 && !bubbles.some((message) => message.querySelector(CONTENT))) missing.push('mesajların içeriği');
+    else if (bubbles.length >= 10 && !bubbles.some((message) => message.querySelector(TEXT))) missing.push('mesajların metni');
+    return missing;
   }
 
   /** Where a notice stands: in the open chat, or on the page when no chat is open. */

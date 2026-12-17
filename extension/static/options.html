@@ -46,6 +46,18 @@
         </div>
         <p role="status"></p>
       </form>
+
+      <section id="status" aria-labelledby="status-title">
+        <h2 id="status-title">Durum</h2>
+        <dl aria-live="polite">
+          <div><dt>Çeviri programı</dt><dd id="status-host"></dd></div>
+          <div><dt>Claude Code</dt><dd id="status-claude"></dd></div>
+          <div><dt>Claude oturumu</dt><dd id="status-login"></dd></div>
+          <div><dt>Telegram sayfası</dt><dd id="status-page"></dd></div>
+          <div><dt>Son hata</dt><dd id="status-error"></dd></div>
+        </dl>
+        <button type="button" id="status-check">Yeniden denetle</button>
+      </section>
     </main>
   </body>
 </html>

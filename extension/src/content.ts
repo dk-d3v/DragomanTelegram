@@ -6,7 +6,9 @@ import { IncomingTranslator } from './incoming-translator.ts';
 import { MessageView } from './message-view.ts';
 import { showNotice, type Notice } from './notice.ts';
 import { Originals } from './originals.ts';
+import { recordPageProblem } from './diagnostics.ts';
 import { OutgoingInterceptor } from './outgoing-interceptor.ts';
+import { PageCheck } from './page-check.ts';
 import { TelegramPage } from './page-adapter.ts';
 import type { Language } from './settings.ts';
 import { TranslationCache } from './translation-cache.ts';
@@ -31,10 +33,11 @@ function start(): void {
   let sendKeyNotice: Notice | null = null;
   let storageNotice: Notice | null = null;
   let limitNotice: Notice | null = null;
+  let pageNotice: Notice | null = null;
   /** A chat without a language needs no word about translating. */
   const drawNotice = () => {
     const forTranslation = currentLanguage() ? (connectionNotice ?? sendKeyNotice ?? limitNotice) : null;
-    showNotice(page, page.openChat() ? (storageNotice ?? forTranslation) : null);
+    showNotice(page, page.openChat() ? (storageNotice ?? (currentLanguage() ? pageNotice : null) ?? forTranslation) : null);
   };
 
   const chats = new ChatLanguages(chrome.storage.local, () => scanSoon());
@@ -55,6 +58,18 @@ function start(): void {
       drawNotice();
     },
     () => chrome.runtime?.id !== undefined,
+  );
+
+  const toStatus = { text: 'Durumu göster', run: () => connection.openStatus() };
+  // Only a chat that is translated is checked; another is left alone anyway.
+  const pageCheck = new PageCheck(
+    () => (currentLanguage() ? page.missingParts() : []),
+    (missing) => {
+      const text = `Telegram sayfası değişmiş olabilir: ${missing?.join(', ')} bulunamadı. Enter'a basarsanız mesaj çevrilmeden gider.`;
+      pageNotice = missing && { text, action: toStatus };
+      recordPageProblem(chrome.storage.local, missing).catch(() => {});
+      drawNotice();
+    },
   );
 
   const view = new MessageView(page);
@@ -80,7 +95,8 @@ function start(): void {
     window,
     page,
     view: new ComposeView(page),
-    language: currentLanguage,
+    // While a part of the page is missing, Enter is left to Telegram, and the notice says so.
+    language: () => (pageCheck.problem ? null : currentLanguage()),
     context: () => page.contextBefore(null, chats.settings.contextSize),
     translate: (text, language, context, signal) =>
       connection.request({ type: 'translate', priority: 'outgoing', direction: 'toPartner', ...wording(language), context, items: [{ key: 'box', text }] }, signal),
@@ -111,9 +127,13 @@ function start(): void {
       scanTimer = undefined;
       connection.check();
       drawControl();
-      translator.scan();
-      originals.scan();
+      // A tab whose extension was replaced can no longer translate; its notice asks for a reload.
+      if (!connection.isOutdated) {
+        translator.scan();
+        originals.scan();
+      }
       interceptor.checkChat();
+      pageCheck.scan();
       drawNotice();
     }, SCAN_DELAY_MS);
   }

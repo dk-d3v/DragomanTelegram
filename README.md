@@ -6,17 +6,13 @@ incoming message, and when the owner presses Enter it translates the Turkish
 text in the message box into the chat's language and sends it. Translation is
 done by the Claude Code command-line program (`claude`) on the owner's
 computer, reached through Chrome Native Messaging and a small Node.js program.
+Message text goes to Anthropic through `claude`; no names of people go with it.
 
-**Status (2026-12-17):** phase 1 of the plan is done, checked in the development
-profile and by the owner in the everyday Chrome profile: while a chat is open, each new message of a partner is translated from
-English into Turkish, in every chat, with nothing stored. Phase 2 is done:
-Enter translates the message box and sends it. Phase 3 is done, also tried by the owner in the everyday profile: each chat gets
-its language from a control in the chat header, a chat without one is left
-alone, and the options page holds the languages, their prompts, the model and
-the number of earlier messages. Phase 4 is done in the development profile:
-requests carry the earlier messages as context with every name hidden, the
-newest 20 messages are translated when a chat opens and older ones on request,
-translations are stored, and a sent message shows its Turkish original. `CLAUDE.md` holds the working instructions for the coding agent that builds it.
+**Status (2026-12-17):** all five phases of the plan are built. Phases 1 to 4
+were checked in the development profile, and phases 1 and 3 also by the owner in
+the everyday Chrome profile. What was not seen on the live page is listed in
+[the system design](docs/system-design.md), section 3. `CLAUDE.md` holds the
+working instructions for the coding agent that builds it.
 
 This is the Telegram version of Tarayıcı Translate, the owner's extension for
 WhatsApp Web, in `C:\Users\admin\tarayicitranslate`. The two are separate
@@ -25,8 +21,113 @@ started from a copy of that project's code at commit
 `403b90de5cbcde156279b41952d9c3e0dadba26a` (branch `phase-5-hardening`,
 2026-12-16).
 
-The extension works in Telegram Web A (`web.telegram.org/a/`) only, not in the
-second web client at `web.telegram.org/k/`.
+## Requirements
+
+- Windows 11 and Google Chrome 130 or newer.
+- Node.js 22 or newer.
+- Claude Code (`claude`), installed and logged in with your Claude plan. Every
+  translation counts against the plan's limits, which Claude Code's other work
+  and Tarayıcı Translate share.
+
+## Installation
+
+1. In the project folder, install the build tools and build:
+
+   ```powershell
+   npm ci
+   ```
+
+   ```powershell
+   npm run build
+   ```
+
+2. Register the translation program for Chrome, in your own terminal:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\install.ps1
+   ```
+
+   It checks Node.js, Claude Code and the login, tries the program, and writes
+   one registry entry for your Windows user. It ends with a green line. It does
+   not touch the registration of Tarayıcı Translate.
+
+3. In Chrome, open `chrome://extensions`, switch on **Developer mode**, choose
+   **Load unpacked** and select the folder `dist\extension`.
+4. Open <https://web.telegram.org/a/>. Use this address, with `/a/`, and keep it
+   as your bookmark: `web.telegram.org` alone may open Telegram's other web
+   client, Web K, in which the extension only shows a notice.
+
+Keep the project folder where it is: Chrome runs the extension and the program
+from its `dist` folder. After moving it, repeat steps 2 and 3.
+
+Only one build with this extension's key can be installed at a time. A copy of
+this project in another folder, such as `telegramtranslate_chatgpt`, uses the
+same key and the same registration; whichever `install.ps1` ran last is the
+one Chrome talks to.
+
+## Use
+
+- **Choose a language.** The list in the header of a chat, a group or a channel, to the left of Telegram's round buttons, switches translation on for that chat. "Çeviri kapalı" leaves the chat alone, and nothing of it is sent for translation. The choice belongs to the chat itself, so it stays when the chat is renamed. A group with topics has one language for all its topics.
+- **Incoming messages.** New messages, and the newest 20 when you open the chat, get a Turkish translation under them. Older ones have a "Çevir" button, and the round arrow translates a message again. An edited message is translated again. Translations are kept, so a chat opened again shows them at once. When the sender hid part of a message, its translation stays blurred until you press "Göster".
+- **Sending.** Write Turkish and press Enter: the text is translated and sent. Your Turkish text stays visible to you, faint, under the message.
+
+  | Key | What it does |
+  |---|---|
+  | Enter | Translates and sends, also when the cursor is not in the box |
+  | Ctrl+Enter | Sends the text as it is |
+  | Shift+Enter | New line |
+  | Esc | Cancels a running translation |
+
+  Telegram's own send button sends the text as it is, without translation. If anything goes wrong, nothing is sent: your text stays in the box and the reason stands above it. Members mentioned with @ stay mentioned in the translated message; the translator learns neither their names nor their ids.
+- **Settings.** Click the extension's icon in the Chrome toolbar: the languages and your instructions for each, the model, how many earlier messages go along for context, and the status of every part.
+
+## What this version leaves out
+
+- Telegram's other web client (Web K) and Telegram's desktop and mobile apps.
+- Formatting in what you send: bold, italic, links behind text and code blocks become plain text with the same words. A numbered or bulleted list is sent as lines with its numbers or dashes.
+- A box that holds something the text cannot carry, such as a table or a custom emoji, is not translated; Enter says so, and Ctrl+Enter sends it as it is.
+- Editing a sent message, the caption of a photo or file, scheduled messages and the enlarged message box: there Enter does what Telegram does, without translation.
+- Voice messages and text in pictures.
+- Telegram's setting "send with Ctrl+Enter": with it on, the extension does not catch Enter and says so in the chat. Keep Telegram's default, "send with Enter".
+
+## Troubleshooting
+
+Start with the **Durum** section at the end of the settings page.
+
+| What you see | What to do |
+|---|---|
+| "Çeviri programına ulaşılamıyor" | Run `scripts\install.ps1` again. If it succeeds, reload the Telegram tab. |
+| "Claude Code bu bilgisayarda bulunamadı" | Install Claude Code, then run `scripts\install.ps1` again. |
+| "Claude Code'da oturum açın" | Run `claude` in a terminal, log in, then press "Tekrar dene". |
+| "Claude kullanım sınırına ulaşıldı" | Wait for the reset of your plan's limit. Ctrl+Enter still sends without translation. Haiku and fewer earlier messages use less. |
+| "Telegram sayfası değişmiş olabilir" | Telegram changed its page. Until `extension/src/page-adapter.ts` is adapted, Enter sends without translation; the notice names the part that was not found. |
+| "Çeviri eklentisi güncellendi" | Reload the Telegram tab. |
+| "Telegram, mesajı Ctrl+Enter ile gönderecek biçimde ayarlı" | In Telegram's settings, choose sending with Enter. |
+| A notice about Web K | Open <https://web.telegram.org/a/>. |
+| No language list in a chat | Reload the tab. |
+
+For a closer look, create an empty file named `log.on` in `dist\host` and reload
+the Telegram tab. The program then writes `host.log` there, with times and
+error codes and without message text. Delete `log.on` to switch it off.
+
+## Update and removal
+
+After a change of the code: `npm run build`, then the reload arrow of the
+extension in `chrome://extensions`, then reload the Telegram tab.
+
+To remove it, run
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\uninstall.ps1
+```
+
+and remove the extension in `chrome://extensions`. That also deletes its
+settings and stored translations. Tarayıcı Translate is not touched.
+
+## Development
+
+`npm ci` installs the development packages, `npm test` runs the unit tests and
+`npm run build` writes `dist/extension` and `dist/host`.
 
 ## Documents
 
@@ -50,11 +151,3 @@ Decision records:
 | [0008](docs/adr/0008-browser-storage.md) | Settings, chat languages and the translation cache live in `chrome.storage.local` |
 | [0009](docs/adr/0009-development-browser-tool.md) | The coding agent inspects and checks the product with the Chrome DevTools tool |
 | [0010](docs/adr/0010-separate-project.md) | A separate project that starts from a copy of Tarayıcı Translate |
-
-## Development
-
-`npm ci` installs the development packages, `npm test` runs the unit tests and
-`npm run build` writes `dist/extension` and `dist/host`. After the first build,
-`scripts/install.ps1` registers the native host for Chrome.
-
-Installation, use and troubleshooting are written in phase 5 of the plan.
