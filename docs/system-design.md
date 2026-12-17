@@ -554,6 +554,11 @@ owner from writing there for three days; in the second it stayed, its mention
 was a real mention, and its Turkish original stood under it. Test messages that
 mention strangers in public groups should not be sent again.
 
+Phase 4 was closed on 2026-12-17 with two conditions not seen on the live page:
+an edited incoming message being translated again (unit tests only; the owner
+chose to skip the live check), and a clear difference made by the context (see
+section 6). A channel in which the owner cannot write was not tried live.
+
 No request names anyone. Every request hides the people it mentions: mentions in
 the box, mentions in the messages of the context and of incoming items (marked
 by Telegram with `data-entity-type` `MessageEntityMention` or

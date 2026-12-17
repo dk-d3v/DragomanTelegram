@@ -13,7 +13,10 @@ English into Turkish, in every chat, with nothing stored. Phase 2 is done:
 Enter translates the message box and sends it. Phase 3 is done, also tried by the owner in the everyday profile: each chat gets
 its language from a control in the chat header, a chat without one is left
 alone, and the options page holds the languages, their prompts, the model and
-the number of earlier messages (used from phase 4). `CLAUDE.md` holds the working instructions for the coding agent that builds it.
+the number of earlier messages. Phase 4 is done in the development profile:
+requests carry the earlier messages as context with every name hidden, the
+newest 20 messages are translated when a chat opens and older ones on request,
+translations are stored, and a sent message shows its Turkish original. `CLAUDE.md` holds the working instructions for the coding agent that builds it.
 
 This is the Telegram version of Tarayıcı Translate, the owner's extension for
 WhatsApp Web, in `C:\Users\admin\tarayicitranslate`. The two are separate
