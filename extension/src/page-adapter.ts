@@ -187,7 +187,7 @@ export class TelegramPage {
       if (!message?.text) continue;
       const text = message.text.length > CONTEXT_TEXT_LIMIT ? `${message.text.slice(0, CONTEXT_TEXT_LIMIT)}…` : message.text;
       context.unshift({ from: message.author, text, mentions: message.mentions });
-      senders.unshift(message.author === 'partner' ? this.#senderOf(ids[i]!) : null);
+      senders.unshift(message.author === 'partner' ? this.senderOf(ids[i]!) : null);
     }
     const partners = [...new Set(senders.filter((sender) => sender !== null))];
     if (partners.length < 2) return context;
@@ -456,7 +456,7 @@ export class TelegramPage {
   }
 
   /** In a group, the run of messages of one sender carries the sender's avatar. */
-  #senderOf(id: string): string | null {
+  senderOf(id: string): string | null {
     return this.#message(id)?.closest(SENDER_GROUP)?.querySelector(SENDER)?.getAttribute('data-peer-id') ?? null;
   }
 
