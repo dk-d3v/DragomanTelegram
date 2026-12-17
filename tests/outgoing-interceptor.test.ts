@@ -16,6 +16,7 @@ let requests: { text: string; signal: AbortSignal }[];
 let answer: (response: HostResponse) => void;
 let enabled: boolean;
 let used: string[];
+let sentPairs: [string, string, string][];
 let wrongKey: boolean | null;
 
 const ok = (text: string): HostResponse => ({ id: 'x', type: 'result', ms: 1, items: [{ key: 'box', text }] });
@@ -29,7 +30,7 @@ beforeEach(() => {
   location.hash = '#1000001';
   const page = new TelegramPage(document);
   editor = new FakeEditor();
-  requests = []; enabled = true; wrongKey = null; used = [];
+  requests = []; enabled = true; wrongKey = null; used = []; sentPairs = [];
   interceptor = new OutgoingInterceptor({
     window, page, view: new ComposeView(page),
     language: () => (enabled ? { id: 'en', name: 'İngilizce', prompt: 'p' } : null),
@@ -39,6 +40,7 @@ beforeEach(() => {
       return new Promise((resolve) => { answer = resolve; });
     },
     onSendKey: (isEnter) => { wrongKey = !isEnter; },
+    onSent: (chatId, translation, original) => { sentPairs.push([chatId, translation, original]); },
     answerLimitMs: 300,
   });
   interceptor.attach();
@@ -61,6 +63,7 @@ test('Enter translates the text and sends the translation once', async () => {
   expect(editor.sent).toEqual(['Hello']);
   expect(locked()).toBe(false);
   expect(status()).toBe('');
+  expect(sentPairs).toEqual([['1000001', 'Hello', 'Merhaba']]);
 });
 
 test('Enter with the focus outside the box is caught too, because Telegram would send the Turkish text', async () => {
@@ -301,6 +304,13 @@ test('Escape and Enter come too late once the translation is being written: one 
   await pause();
   expect(editor.sent).toEqual(['Hello']);
   expect(requests).toHaveLength(1);
+});
+
+test('a message that was not sent has no original to remember', async () => {
+  editor.set('Merhaba'); editor.blocked = true;
+  editor.press('Enter');
+  answer(ok('Hello')); await pause(2500);
+  expect(sentPairs).toEqual([]);
 });
 
 test('a failed translation sends nothing and says why until the owner goes on', async () => {

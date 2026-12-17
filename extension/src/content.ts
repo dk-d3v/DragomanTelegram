@@ -5,9 +5,11 @@ import { drawLanguageControl, removeLanguageControl } from './language-control.t
 import { IncomingTranslator } from './incoming-translator.ts';
 import { MessageView } from './message-view.ts';
 import { showNotice, type Notice } from './notice.ts';
+import { Originals } from './originals.ts';
 import { OutgoingInterceptor } from './outgoing-interceptor.ts';
 import { TelegramPage } from './page-adapter.ts';
 import type { Language } from './settings.ts';
+import { TranslationCache } from './translation-cache.ts';
 import { WorkerConnection } from './worker-connection.ts';
 
 const SCAN_DELAY_MS = 50;
@@ -28,8 +30,12 @@ function start(): void {
   let connectionNotice: Notice | null = null;
   let sendKeyNotice: Notice | null = null;
   let storageNotice: Notice | null = null;
+  let limitNotice: Notice | null = null;
   /** A chat without a language needs no word about translating. */
-  const drawNotice = () => showNotice(page, page.openChat() ? (storageNotice ?? (currentLanguage() ? (connectionNotice ?? sendKeyNotice) : null)) : null);
+  const drawNotice = () => {
+    const forTranslation = currentLanguage() ? (connectionNotice ?? sendKeyNotice ?? limitNotice) : null;
+    showNotice(page, page.openChat() ? (storageNotice ?? forTranslation) : null);
+  };
 
   const chats = new ChatLanguages(chrome.storage.local, () => scanSoon());
   const currentLanguage = (): Language | null => {
@@ -51,21 +57,39 @@ function start(): void {
     () => chrome.runtime?.id !== undefined,
   );
 
-  const translator = new IncomingTranslator(page, new MessageView(page), currentLanguage, (items, language) =>
-    connection.request({ type: 'translate', priority: 'incoming', direction: 'toOwner', ...wording(language), context: [], items }),
-  );
+  const view = new MessageView(page);
+  const cache = new TranslationCache(chrome.storage.local, () => scanSoon());
+  const originals = new Originals(page, view, cache, () => currentLanguage() !== null);
+
+  const translator = new IncomingTranslator({
+    page,
+    view,
+    cache,
+    language: currentLanguage,
+    contextSize: () => chats.settings.contextSize,
+    onLimit: (detail) => {
+      const text = `Claude kullanım sınırına ulaşıldı${detail ? ` (${detail})` : ''}. Çevirmeden göndermek için Ctrl+Enter'a basın.`;
+      limitNotice = detail === null ? null : { text };
+      drawNotice();
+    },
+    send: (items, language, context) =>
+      connection.request({ type: 'translate', priority: 'incoming', direction: 'toOwner', ...wording(language), context, items }),
+  });
 
   const interceptor = new OutgoingInterceptor({
     window,
     page,
     view: new ComposeView(page),
     language: currentLanguage,
-    translate: (text, language, signal) =>
-      connection.request({ type: 'translate', priority: 'outgoing', direction: 'toPartner', ...wording(language), context: [], items: [{ key: 'box', text }] }, signal),
+    translate: (text, language, signal) => {
+      const context = page.contextBefore(null, chats.settings.contextSize);
+      return connection.request({ type: 'translate', priority: 'outgoing', direction: 'toPartner', ...wording(language), context, items: [{ key: 'box', text }] }, signal);
+    },
     onSendKey: (isEnter) => {
-      sendKeyNotice = isEnter ? null : { text: "Telegram, mesajı Ctrl+Enter ile gönderecek biçimde ayarlı. Çeviri için Telegram ayarlarından Enter ile göndermeyi seçin." };
+      sendKeyNotice = isEnter ? null : { text: 'Telegram, mesajı Ctrl+Enter ile gönderecek biçimde ayarlı. Çeviri için Telegram ayarlarından Enter ile göndermeyi seçin.' };
       drawNotice();
     },
+    onSent: (chatId, translation, original) => originals.sent(chatId, translation, original),
   });
   interceptor.attach();
 
@@ -89,6 +113,7 @@ function start(): void {
       connection.check();
       drawControl();
       translator.scan();
+      originals.scan();
       interceptor.checkChat();
       drawNotice();
     }, SCAN_DELAY_MS);
@@ -99,6 +124,7 @@ function start(): void {
       new MutationObserver(scanSoon).observe(document.documentElement, { childList: true, subtree: true });
       connection.open();
       scanSoon();
+      cache.trim().catch((error: unknown) => console.warn('Old translations could not be removed:', error));
     },
     () => {
       storageNotice = { text: 'Çeviri ayarları okunamadı.', action: reload };

@@ -9,12 +9,59 @@
   color: var(--color-text, inherit);
   font-size: 15px;
   line-height: 20px;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
+.tt-text {
+  white-space: pre-wrap;
+}
+
+/* For screen readers only: says that the text is a translation, or the owner's original. */
+.tt-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* An older message only offers its translation, so it gets no line of its own. */
+.tt-translation[data-status='offer'] {
+  margin-top: 2px;
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* Translate again: a small circle arrow after the text, quiet until it is pointed at. */
+.tt-again {
+  display: inline-block;
+  width: 24px;
+  height: 24px;
+  margin-inline-start: 4px;
+  padding: 0;
+  color: color-mix(in srgb, var(--color-text, currentColor) 60%, transparent);
+  vertical-align: bottom;
+}
+
+.tt-again::before {
+  content: '';
+  display: block;
+  width: 16px;
+  height: 16px;
+  margin: auto;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.tt-again:hover {
+  color: var(--color-text, inherit);
+}
+
 /* Telegram's own secondary colour is too faint here for small text. */
-.tt-translation[data-status='pending'] {
+.tt-translation[data-status='pending'],
+.tt-translation[data-status='same'],
+.tt-translation[data-status='original'] {
   color: color-mix(in srgb, var(--color-text, currentColor) 70%, transparent);
 }
 

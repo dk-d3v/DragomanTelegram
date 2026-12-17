@@ -18,6 +18,8 @@ interface Parts {
   translate: (text: string, language: Language, signal: AbortSignal) => Promise<HostResponse>;
   /** Told at each Enter whether Telegram is set to send with it. */
   onSendKey: (isEnter: boolean) => void;
+  /** Told of each message that went out translated. */
+  onSent: (chatId: string, translation: string, original: string) => void;
   answerLimitMs?: number;
 }
 
@@ -117,12 +119,13 @@ export class OutgoingInterceptor {
 
   async #translateAndSend(original: string, language: Language): Promise<void> {
     const { page, view } = this.#parts;
-    const chat = page.openChat()?.view;
-    if (chat === undefined) return;
+    const open = page.openChat();
+    if (!open) return;
+    const chat = open.view;
     const running = new AbortController();
     this.#running = running;
     view.translating();
-    const problem = await this.#run(original, language, chat, running.signal).catch(() => PROBLEMS.BAD_REQUEST);
+    const problem = await this.#run(original, language, chat, running.signal, open.id).catch(() => PROBLEMS.BAD_REQUEST);
     if (this.#running !== running) return; // Cancelled, and perhaps started again since.
     this.#running = null;
     if (problem === null) view.clear();
@@ -130,7 +133,7 @@ export class OutgoingInterceptor {
   }
 
   /** Returns what went wrong, or null when the message was sent or the owner cancelled. */
-  async #run(original: string, language: Language, chat: string, cancelled: AbortSignal): Promise<string | null> {
+  async #run(original: string, language: Language, chat: string, cancelled: AbortSignal, chatId: string): Promise<string | null> {
     const { page } = this.#parts;
     const response = await this.#ask(original, language, chat, cancelled);
     if (response === 'cancelled') return null;
@@ -152,7 +155,10 @@ export class OutgoingInterceptor {
       const replaced = await page.replaceBox(translation, isHere);
       if (replaced === 'untouched') return isHere() ? 'Çeviri sürerken yazı değişti.' : MOVED;
       const result = replaced === 'replaced' ? await page.send(translation, isHere) : 'failed';
-      if (result === 'sent') return null;
+      if (result === 'sent') {
+        this.#parts.onSent(chatId, translation, original);
+        return null;
+      }
       if (!isHere()) return `Gönderirken sohbet değişti. Önceki sohbete bakın. Türkçe yazınız: “${original}”`;
       // The Turkish text must not come back in these two cases: a yes would send it, or the owner would send twice.
       if (result === 'asking') return 'Telegram göndermeden önce onay istiyor. Kutuda çeviri duruyor.';

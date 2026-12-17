@@ -77,6 +77,41 @@ describe('reading messages', () => {
   });
 });
 
+describe('context', () => {
+  test('is the last messages with text, oldest first, with their author, and no names', () => {
+    query('#message-103').classList.add('own');
+    expect(page.contextBefore(null, 5)).toEqual([
+      { from: 'partner', text: 'The first text' }, { from: 'owner', text: 'The second text' }, { from: 'partner', text: 'The third text' },
+    ]);
+  });
+
+  test('ends before the given message, and can be switched off', () => {
+    expect(page.contextBefore('104', 5).map(({ text }) => text)).toEqual(['The first text', 'The second text']);
+    expect(page.contextBefore(null, 1)).toHaveLength(1);
+    expect(page.contextBefore(null, 0)).toEqual([]);
+  });
+
+  test('cuts very long messages', () => {
+    query('#message-104 .text-content').firstChild!.textContent = 'a'.repeat(5000);
+    expect(page.contextBefore(null, 1)[0]!.text).toHaveLength(601);
+  });
+
+  test('in a group, the senders are told apart by number, never by name or id', () => {
+    const group = (peer: string, ...ids: string[]) => {
+      const box = document.createElement('div');
+      box.className = 'sender-group-container';
+      box.innerHTML = `<div class="Avatar" data-peer-id="${peer}"></div>`;
+      for (const id of ids) box.append(query(`#message-${id}`));
+      return box;
+    };
+    const place = query('#message-101').parentElement!;
+    place.append(group('555', '102'), group('777', '103'), group('555', '104'));
+    const context = page.contextBefore(null, 5);
+    expect(context.map(({ speaker }) => speaker)).toEqual([1, 2, 1]);
+    expect(JSON.stringify(context)).not.toMatch(/555|777/);
+  });
+});
+
 describe('drawing a translation', () => {
   const block = (id: string) => document.querySelectorAll<HTMLElement>(`#message-${id} .tt-translation`);
   let view: MessageView;
@@ -87,7 +122,9 @@ describe('drawing a translation', () => {
     expect(block('102')[0]!.textContent).toBe('Çevriliyor…');
     view.draw('102', { status: 'done', text: 'İlk\nmetin' }, () => {});
     expect(block('102')).toHaveLength(1);
-    expect(block('102')[0]).toMatchObject({ textContent: 'İlk\nmetin', lang: 'tr' });
+    expect(block('102')[0]!.querySelector('.tt-text')!.textContent).toBe('İlk\nmetin');
+    expect(block('102')[0]!.querySelector('.tt-label')!.textContent).toBe('Çeviri: ');
+    expect(block('102')[0]!.lang).toBe('tr');
     expect(block('102')[0]!.previousElementSibling!.classList).toContain('text-content');
     expect(page.readMessage('102')!.text).toBe('The first text');
   });
@@ -122,6 +159,37 @@ describe('drawing a translation', () => {
     block('102')[0]!.querySelector('button')!.click();
     expect(retry).toHaveBeenCalledOnce();
     expect(telegram).not.toHaveBeenCalled();
+  });
+
+  test('an older message offers its translation with one button', () => {
+    const act = vi.fn();
+    view.draw('102', { status: 'offer' }, act);
+    const button = block('102')[0]!.querySelector('button')!;
+    expect(button.textContent).toBe('Çevir');
+    button.click();
+    expect(act).toHaveBeenCalledOnce();
+  });
+
+  test('a translation can be asked for again, with a button that has a name', () => {
+    const act = vi.fn();
+    view.draw('102', { status: 'done', text: 'Merhaba' }, act);
+    const again = block('102')[0]!.querySelector('button')!;
+    expect(again.getAttribute('aria-label')).toBe('Yeniden çevir');
+    expect(block('102')[0]!.querySelector('.tt-text')!.textContent).toBe('Merhaba');
+    again.click();
+    expect(act).toHaveBeenCalledOnce();
+  });
+
+  test('"already Turkish" is said only when the owner asked', () => {
+    view.draw('102', { status: 'same', asked: true }, () => {});
+    expect(block('102')[0]!.textContent).toBe('Zaten Türkçe');
+  });
+
+  test('the Turkish original of a sent message is marked as such for a screen reader', () => {
+    view.draw('103', { status: 'original', text: 'Selam' }, () => {});
+    expect(block('103')[0]!.querySelector('.tt-text')!.textContent).toBe('Selam');
+    expect(block('103')[0]!.dataset.status).toBe('original');
+    expect(block('103')[0]!.querySelector('.tt-label')!.textContent).toBe('Türkçe aslı: ');
   });
 
   test('a message that left the page is skipped', () => {

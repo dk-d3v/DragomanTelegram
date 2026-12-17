@@ -28,25 +28,45 @@ export class MessageView {
     this.#page.bubbleContent(id)?.querySelector(':scope > .tt-translation')?.remove();
   }
 
-  draw(id: string, state: MessageState, retry: () => void): void {
+  /** `act` is the button of the state: translate, translate again, try again. */
+  draw(id: string, state: MessageState, act: () => void): void {
     const content = this.#page.bubbleContent(id);
     if (!content) return;
     const current = content.querySelector(':scope > .tt-translation');
-    if (state.status === 'same') {
+    if (state.status === 'same' && !state.asked) {
       current?.remove();
       return;
     }
     if (current && JSON.stringify(this.#drawn.get(current)) === JSON.stringify(state)) return;
 
-    const block = content.ownerDocument.createElement('div');
+    const document = content.ownerDocument;
+    const block = document.createElement('div');
     block.className = 'tt-translation';
     block.dataset.status = state.status;
     block.lang = 'tr';
     if (state.status === 'pending') block.textContent = 'Çevriliyor…';
-    if (state.status === 'done') block.textContent = state.text;
+    if (state.status === 'same') block.textContent = 'Zaten Türkçe';
+    if (state.status === 'offer') block.append(actionButton(document, 'Çevir', act));
+    if (state.status === 'done' || state.status === 'original') {
+      // Heard before the text, so that it is not taken for the partner's own words.
+      const label = document.createElement('span');
+      label.className = 'tt-label';
+      label.textContent = state.status === 'done' ? 'Çeviri: ' : 'Türkçe aslı: ';
+      const text = document.createElement('span');
+      text.className = 'tt-text';
+      text.textContent = state.text;
+      block.append(label, text);
+    }
+    if (state.status === 'done') {
+      const again = actionButton(document, '', act);
+      again.classList.add('tt-again');
+      again.title = 'Yeniden çevir';
+      again.setAttribute('aria-label', 'Yeniden çevir');
+      block.append(again);
+    }
     if (state.status === 'failed') {
       const detail = state.code === 'USAGE_LIMIT' && state.detail ? ` (${state.detail})` : '';
-      block.append(`${PROBLEMS[state.code]}${detail} `, actionButton(content.ownerDocument, 'Tekrar dene', retry));
+      block.append(`${PROBLEMS[state.code]}${detail} `, actionButton(document, 'Tekrar dene', act));
     }
     this.#drawn.set(block, state);
     if (current) current.replaceWith(block);

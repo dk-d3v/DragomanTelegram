@@ -1,73 +1,103 @@
+import { MAX_ITEMS, type ContextMessage, type ErrorCode, type HostResponse, type TranslationItem } from '../../shared/protocol.ts';
+import type { ChatMessage, TelegramPage } from './page-adapter.ts';
 import type { Language } from './settings.ts';
-import { MAX_ITEMS, type ErrorCode, type HostResponse, type TranslationItem } from '../../shared/protocol.ts';
+import type { TranslationCache } from './translation-cache.ts';
 
 const BATCH_MS = 150;
+/** How many messages are translated without being asked when a chat is opened (F4). */
+const NEWEST = 20;
 /** More messages than this added in one step are history that was loaded, not messages that arrived. */
 const MOST_AT_ONCE = 10;
 
 export type MessageState =
+  /** Not translated; the owner can ask for it. */
+  | { status: 'offer' }
   | { status: 'pending' }
   | { status: 'done'; text: string }
-  /** The translation equals the message, so there is nothing to add. */
-  | { status: 'same' }
-  | { status: 'failed'; code: ErrorCode; detail: string };
+  /** The translation equals the message. Said only when the owner asked for it. */
+  | { status: 'same'; asked?: true }
+  | { status: 'failed'; code: ErrorCode; detail: string }
+  /** The Turkish text of a message the owner sent. */
+  | { status: 'original'; text: string };
 
-interface Page {
-  openChat(): { id: string; view: string } | null;
-  /** Null while the messages of the open chat are not on the page yet. */
-  messageIds(): string[] | null;
-  readMessage(id: string): { author: 'partner' | 'owner'; text: string | null } | null;
+interface Parts {
+  page: Pick<TelegramPage, 'openChat' | 'messageIds' | 'readMessage' | 'contextBefore'>;
+  view: {
+    /** `act` is the button of the state: translate, translate again, try again. */
+    draw(id: string, state: MessageState, act: () => void): void;
+    remove(id: string): void;
+  };
+  cache: TranslationCache;
+  /** The language of the open chat, or null when it is left alone. */
+  language: () => Language | null;
+  contextSize: () => number;
+  /** Told once when the usage limit is reached, and with null when translating works again. */
+  onLimit: (detail: string | null) => void;
+  send: (items: TranslationItem[], language: Language, context: ContextMessage[]) => Promise<HostResponse>;
 }
-interface View {
-  draw(id: string, state: MessageState, retry: () => void): void;
-  remove(id: string): void;
+
+interface Job {
+  key: string;
+  language: Language;
+  context: ContextMessage[];
+  /** The owner pressed a button for it. */
+  asked: boolean;
 }
 
-type Send = (items: TranslationItem[], language: Language) => Promise<HostResponse>;
-
-/** Translates each new message from a partner in the open chat, when the chat has a language. */
+/**
+ * Shows the translation of the partner's messages in an open chat that has a language:
+ * new messages and the newest ones by itself, older ones on request (F3, F4).
+ */
 export class IncomingTranslator {
-  readonly #page: Page;
-  readonly #view: View;
-  readonly #language: () => Language | null;
-  readonly #send: Send;
-
+  readonly #parts: Parts;
   #chatId: string | null = null;
   /** Tells the topics of a group apart, which have one chat id. */
   #openView: string | undefined;
+  #isOn = false;
   /** The highest message id seen in the open view; null until its messages are there. Ids count upwards. */
   #newest: number | null = null;
-  // A message id is unique only inside its chat, so these are kept by chat and message.
+  /** Messages to be translated without being asked, by key. */
+  readonly #automatic = new Set<string>();
+  // A message id is unique only inside its chat, so these are kept by `<chat id>:<message id>`.
   readonly #states = new Map<string, MessageState>();
+  /** The wording each state belongs to. */
   readonly #texts = new Map<string, string>();
-  #batch: { key: string; language: Language }[] = [];
+  #isLimited = false;
+  #batch: Job[] = [];
   #batchTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(page: Page, view: View, language: () => Language | null, send: Send) {
-    this.#page = page;
-    this.#view = view;
-    this.#language = language;
-    this.#send = send;
+  constructor(parts: Parts) {
+    this.#parts = parts;
   }
 
-  /** To be called after every change of the page. */
+  /** To be called after every change of the page, of the chat's language and of the stored translations. */
   scan(): void {
-    const chat = this.#page.openChat();
+    const { page, view, cache } = this.#parts;
+    const chat = page.openChat();
     if (chat?.view !== this.#openView) {
       this.#openView = chat?.view;
       this.#newest = null;
+      this.#automatic.clear();
     }
     this.#chatId = chat?.id ?? null;
-    const ids = this.#page.messageIds();
+    const ids = page.messageIds();
     if (!chat || !ids) return;
 
+    const language = this.#parts.language();
+    const isOn = language !== null;
+    const isNewlyOn = isOn && !this.#isOn;
+    this.#isOn = isOn;
     // New messages are noted also without a language, so that choosing one later translates no history.
-    const language = this.#language();
-    this.#findNew(ids, language);
-    for (const id of ids) {
-      if (language) this.#draw(this.#key(id));
-      else if (this.#states.has(this.#key(id))) this.#view.remove(id);
+    const isFirstLook = this.#newest === null;
+    this.#findNew(ids);
+    if (!language) {
+      for (const id of ids) if (this.#states.has(this.#key(id))) view.remove(id);
+      return;
     }
+    if (isFirstLook || isNewlyOn) this.#pickNewest(ids);
+    cache.need(ids.map((id) => this.#key(id)));
+    for (const id of ids) this.#decide(id, language);
+    for (const id of ids) this.#draw(this.#key(id));
   }
 
   #key(id: string): string {
@@ -78,27 +108,50 @@ export class IncomingTranslator {
    * A message is new when its id is above all seen before in this view. Many at once are
    * not new: Telegram loads a piece of the history when the owner scrolls or jumps down.
    */
-  #findNew(ids: string[], language: Language | null): void {
+  #findNew(ids: string[]): void {
     // A message that is still being sent has a temporary id with a fraction.
     const numbers = ids.map(Number).filter(Number.isInteger);
     const before = this.#newest;
     this.#newest = Math.max(before ?? 0, ...numbers);
     if (before === null) return;
     const added = numbers.filter((number) => number > before);
-    if (language && added.length <= MOST_AT_ONCE) for (const number of added) this.#read(String(number), language);
+    if (added.length <= MOST_AT_ONCE) for (const number of added) this.#automatic.add(this.#key(String(number)));
   }
 
-  #read(id: string, language: Language): void {
-    const message = this.#page.readMessage(id);
-    if (message?.author !== 'partner' || message.text === null || !/\p{L}/u.test(message.text)) return;
+  #pickNewest(ids: string[]): void {
+    let count = 0;
+    for (const id of [...ids].reverse()) {
+      if (count === NEWEST) return;
+      const message = this.#parts.page.readMessage(id);
+      if (!message || !isTranslatable(message)) continue;
+      this.#automatic.add(this.#key(id));
+      count++;
+    }
+  }
+
+  /** Gives a message its first state, or a new one when it was edited. */
+  #decide(id: string, language: Language): void {
+    const { page, cache } = this.#parts;
     const key = this.#key(id);
+    const state = this.#states.get(key);
+    if (state?.status === 'pending' || !cache.isKnown(key)) return;
+    const message = page.readMessage(id);
+    if (!message || !isTranslatable(message)) return;
+    if (state && this.#texts.get(key) === message.text) return;
+
+    const isEdited = state?.status === 'done' || state?.status === 'same';
     this.#texts.set(key, message.text);
-    this.#enqueue(key, language);
+    const stored = cache.translation(key, message.text);
+    if (stored !== null) this.#states.set(key, finished(message.text, stored));
+    else if (isEdited || this.#automatic.has(key)) this.#enqueue(id, key, language);
+    else this.#states.set(key, { status: 'offer' });
   }
 
-  #enqueue(key: string, language: Language): void {
-    this.#set(key, { status: 'pending' });
-    this.#batch.push({ key, language });
+  #enqueue(id: string, key: string, language: Language, asked = false): void {
+    this.#states.set(key, { status: 'pending' });
+    // The context is read now, because another chat may be open when the batch goes out.
+    const context = this.#parts.page.contextBefore(id, this.#parts.contextSize());
+    this.#batch.push({ key, language, context, asked });
     this.#batchTimer ??= setTimeout(() => this.#flush(), BATCH_MS);
   }
 
@@ -106,40 +159,57 @@ export class IncomingTranslator {
     this.#batchTimer = undefined;
     const batch = this.#batch;
     this.#batch = [];
-    for (const [language, jobs] of Map.groupBy(batch, (job) => job.language)) {
-      const keys = jobs.map(({ key }) => key);
+    for (const jobs of Map.groupBy(batch, (job) => job.language).values()) {
       // The newest messages go first; they are the ones on screen.
-      for (let end = keys.length; end > 0; end -= MAX_ITEMS) void this.#translate(keys.slice(Math.max(0, end - MAX_ITEMS), end), language);
+      for (let end = jobs.length; end > 0; end -= MAX_ITEMS) void this.#translate(jobs.slice(Math.max(0, end - MAX_ITEMS), end));
     }
   }
 
-  async #translate(keys: string[], language: Language): Promise<void> {
+  async #translate(jobs: Job[]): Promise<void> {
+    const { language, context } = jobs[0]!;
     // The request names its items by number; the chat id would tell who the partner is.
-    const items = keys.map((key, index) => ({ key: String(index + 1), text: this.#texts.get(key)! }));
-    const response = await this.#send(items, language);
-    keys.forEach((key, index) => {
+    const items = jobs.map(({ key }, index) => ({ key: String(index + 1), text: this.#texts.get(key)! }));
+    const response = await this.#parts.send(items, language, context);
+    const isLimited = response.type === 'error' && response.code === 'USAGE_LIMIT';
+    if (isLimited !== this.#isLimited && (isLimited || response.type === 'result')) {
+      this.#isLimited = isLimited;
+      this.#parts.onLimit(isLimited ? response.message : null);
+    }
+    jobs.forEach(({ key, asked }, index) => {
+      const text = items[index]!.text;
       if (response.type === 'result') {
-        const text = response.items[index]!.text;
-        this.#set(key, text.trim() === this.#texts.get(key) ? { status: 'same' } : { status: 'done', text });
+        const translation = response.items[index]!.text;
+        this.#parts.cache.putTranslation(key, text, translation, language.id);
+        const state = finished(text, translation);
+        this.#states.set(key, state.status === 'same' && asked ? { status: 'same', asked } : state);
+      } else if (isLimited) {
+        this.#states.set(key, { status: 'offer' }); // The notice in the header says why.
       } else if (response.type === 'error') {
-        this.#set(key, { status: 'failed', code: response.code, detail: response.message });
+        this.#states.set(key, { status: 'failed', code: response.code, detail: response.message });
       }
+      this.#draw(key);
     });
-  }
-
-  #set(key: string, state: MessageState): void {
-    this.#states.set(key, state);
-    this.#draw(key);
   }
 
   #draw(key: string): void {
     const state = this.#states.get(key);
     const chat = `${this.#chatId}:`;
     // The page may already show another chat, with a message of the same number.
-    if (!state || !key.startsWith(chat) || this.#page.openChat()?.id !== this.#chatId) return;
-    this.#view.draw(key.slice(chat.length), state, () => {
-      const language = this.#language();
-      if (language && this.#states.get(key)?.status !== 'pending') this.#enqueue(key, language);
+    if (!state || !key.startsWith(chat) || !this.#parts.language()) return;
+    const id = key.slice(chat.length);
+    this.#parts.view.draw(id, state, () => {
+      const language = this.#parts.language();
+      if (!language || this.#states.get(key)?.status === 'pending' || !key.startsWith(`${this.#chatId}:`)) return;
+      this.#enqueue(id, key, language, true);
+      this.#draw(key);
     });
   }
+}
+
+function isTranslatable(message: ChatMessage): message is ChatMessage & { text: string } {
+  return message.author === 'partner' && message.text !== null && /\p{L}/u.test(message.text);
+}
+
+function finished(message: string, translation: string): MessageState {
+  return translation.trim() === message ? { status: 'same' } : { status: 'done', text: translation };
 }

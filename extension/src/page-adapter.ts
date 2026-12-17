@@ -47,6 +47,8 @@
  * - The message box is the same element in every chat.
  * - The live page has no data-testid attributes, although the source has them.
  */
+import type { ContextMessage } from '../../shared/protocol.ts';
+
 const CHAT = '.messages-layout';
 const HEADER_TITLE = '.MiddleHeader .ChatInfo h3';
 const HEADER_TOOLS = '.MiddleHeader .header-tools';
@@ -56,6 +58,10 @@ const MESSAGE = '.message-list-item';
 const CONTENT = '.content-inner';
 const TEXT = '.text-content';
 const NOT_TEXT = '.MessageMeta, .Reactions';
+const SENDER_GROUP = '.sender-group-container';
+const SENDER = '.Avatar[data-peer-id]';
+/** A very long message adds cost to every request and little to the understanding. */
+const CONTEXT_TEXT_LIMIT = 600;
 const COMPOSER = '.Composer';
 const BOX = '#editable-message-text';
 const SEND_BUTTON = 'button.main-button';
@@ -124,6 +130,29 @@ export class TelegramPage {
       author: message.classList.contains('own') ? 'owner' : 'partner',
       text: (text && textOf(text)) || null,
     };
+  }
+
+  /**
+   * The last messages with text before the given one, or before the end of the chat, oldest
+   * first. Several partners are told apart by number, so that no name or id is passed on.
+   */
+  contextBefore(id: string | null, size: number): ContextMessage[] {
+    const ids = this.messageIds() ?? [];
+    const context: ContextMessage[] = [];
+    const senders: (string | null)[] = [];
+    for (let i = (id === null ? ids.length : ids.indexOf(id)) - 1; i >= 0 && context.length < size; i--) {
+      const message = this.readMessage(ids[i]!);
+      if (!message?.text) continue;
+      const text = message.text.length > CONTEXT_TEXT_LIMIT ? `${message.text.slice(0, CONTEXT_TEXT_LIMIT)}…` : message.text;
+      context.unshift({ from: message.author, text });
+      senders.unshift(message.author === 'partner' ? this.#senderOf(ids[i]!) : null);
+    }
+    const partners = [...new Set(senders.filter((sender) => sender !== null))];
+    if (partners.length < 2) return context;
+    return context.map((message, index) => {
+      const sender = senders[index];
+      return sender ? { ...message, speaker: partners.indexOf(sender) + 1 } : message;
+    });
   }
 
   /** The element inside the bubble that a translation can be appended to. */
@@ -314,6 +343,11 @@ export class TelegramPage {
   #list(): Element | null {
     const [, chat, thread = '-1'] = /^(-?\d+)(?:_(-?\d+))?$/.exec(this.openChat()?.view ?? '') ?? [];
     return (chat && this.#chat()!.querySelector(`.MessageList[data-list-key="${chat}_${thread}_thread"]`)) || null;
+  }
+
+  /** In a group, the run of messages of one sender carries the sender's avatar. */
+  #senderOf(id: string): string | null {
+    return this.#message(id)?.closest(SENDER_GROUP)?.querySelector(SENDER)?.getAttribute('data-peer-id') ?? null;
   }
 
   #message(id: string): Element | null {
