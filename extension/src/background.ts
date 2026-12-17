@@ -1,5 +1,6 @@
 import { HOST_NAME } from '../../shared/protocol.ts';
 import { recordError } from './diagnostics.ts';
+import { takeLastError } from './last-error.ts';
 import { HostLink } from './host-link.ts';
 import type { TabRequest, WorkerMessage } from './tab-messages.ts';
 
@@ -11,7 +12,7 @@ const link = new HostLink(
   () => {
     const port = chrome.runtime.connectNative(HOST_NAME);
     port.onDisconnect.addListener(() => {
-      disconnectReason = chrome.runtime.lastError?.message ?? '';
+      disconnectReason = takeLastError();
       console.warn('Native host disconnected:', disconnectReason || 'no reason given');
     });
     return port;
@@ -48,6 +49,7 @@ chrome.runtime.onConnect.addListener((tab) => {
     }
   });
   tab.onDisconnect.addListener(() => {
+    takeLastError(); // Such as a page that went into the back/forward cache.
     tabs.delete(tab);
     if (tabs.size === 0) link.close();
   });

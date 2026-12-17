@@ -75,3 +75,17 @@ test('a replaced extension is noticed although Chrome does not close the port', 
   expect(await running).toMatchObject({ code: 'HOST_UNREACHABLE' });
   expect(ports).toHaveLength(1);
 });
+
+test('the reason Chrome gives for a closed port is read, so that it is not reported as an unchecked error', () => {
+  let reads = 0;
+  const chrome = { runtime: { get lastError() { reads++; return { message: 'The page keeping the extension port is moved into back/forward cache, so the message channel is closed.' }; } } };
+  (globalThis as any).chrome = chrome;
+  try {
+    const { connection, ports } = setup();
+    connection.open();
+    ports[0].die();
+    expect(reads).toBe(1);
+  } finally {
+    delete (globalThis as any).chrome;
+  }
+});

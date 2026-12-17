@@ -1,3 +1,4 @@
+import { takeLastError } from './last-error.ts';
 import type { HostResponse } from '../../shared/protocol.ts';
 import { unreachable, type LinkState, type RequestBody } from './host-link.ts';
 import type { TabRequest, WorkerMessage } from './tab-messages.ts';
@@ -53,6 +54,7 @@ export class WorkerConnection {
       this.#waiting.delete(message.ref);
     });
     port.onDisconnect.addListener(() => {
+      takeLastError(); // A page that went into the back/forward cache comes back with a new port.
       this.#port = null;
       this.#failWaiting();
       this.open();
