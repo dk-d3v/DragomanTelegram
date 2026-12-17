@@ -481,6 +481,8 @@ extension does not know, such as one left by another build, counts as Haiku.
 
 The owner saw the options page (light theme) and the control in the header
 (dark theme) on 2026-12-17 and accepted their look without changes.
+In the light theme the control was checked the same day: contrast 21:1 with a
+language chosen and 4.7:1 when off, the colour of Telegram's own secondary text.
 
 When Telegram answers the send button with a confirmation dialog, the
 translation stays in the box, because a yes would otherwise send the Turkish
