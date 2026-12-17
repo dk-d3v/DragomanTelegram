@@ -10,7 +10,7 @@ computer, reached through Chrome Native Messaging and a small Node.js program.
 **Status (2026-12-17):** phase 1 of the plan is done, checked in the development
 profile and by the owner in the everyday Chrome profile: while a chat is open, each new message of a partner is translated from
 English into Turkish, in every chat, with nothing stored. Phase 2 is done:
-Enter translates the message box and sends it. Phase 3 is built: each chat gets
+Enter translates the message box and sends it. Phase 3 is done, also tried by the owner in the everyday profile: each chat gets
 its language from a control in the chat header, a chat without one is left
 alone, and the options page holds the languages, their prompts, the model and
 the number of earlier messages (used from phase 4). `CLAUDE.md` holds the working instructions for the coding agent that builds it.
