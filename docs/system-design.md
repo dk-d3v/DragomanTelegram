@@ -597,6 +597,12 @@ text goes out untranslated while the tab loads. A new message whose text (an
 album's caption) appears after its first scan is translated when the text
 comes; a unit test shows this. Polls, places and fact checks are left out of the
 self-check's text count, from Telegram's `buildContentClassName`.
+On the live page, a partner's message edited after it was sent and a photo with
+a caption were both shown translated, in the first test chat. Not seen on the
+live page, the owner having closed these checks: a message with a spoiler, an
+album of several photos, and the views of pinned and scheduled messages. Turkish
+originals stored before the build marker was added to them (2026-12-17, 13:13)
+are no longer shown, on purpose.
 
 No request names anyone. Every request hides the people it mentions: mentions in
 the box, mentions in the messages of the context and of incoming items (marked
