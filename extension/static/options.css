@@ -1,0 +1,338 @@
+/*
+ * Telegram Translate settings. A cool sheet on a blue-grey ground; the one bold element
+ * is the pair of languages above each prompt, set large in Bahnschrift's narrow cut.
+ */
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(#eef2f7, #121820);
+  --sheet: light-dark(#ffffff, #1b232e);
+  --ink: light-dark(#172331, #e6edf5);
+  --soft: light-dark(#4f5d6e, #a9b6c5);
+  --rule: light-dark(#cbd5e1, #334155);
+  --line: light-dark(#7d8a9a, #7f8ea0);
+  --field: light-dark(#f5f7fb, #222c39);
+  --signal: light-dark(#3d4fd6, #a3aeff);
+  --on-signal: light-dark(#ffffff, #10153a);
+  --problem: light-dark(#b4231a, #ff9c92);
+  --display: 'Bahnschrift', 'Segoe UI Variable Display', 'Segoe UI', sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* Keeps a focused field clear of the save bar. */
+html {
+  scroll-padding-block: 24px 160px;
+}
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font: 400 16px/1.55 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+}
+
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 280px) minmax(0, 760px);
+  gap: 48px;
+  justify-content: center;
+  padding: 56px 32px 120px;
+}
+
+/* The left column says what the page is and stays in view. */
+.intro {
+  position: sticky;
+  top: 56px;
+  align-self: start;
+}
+
+h1 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 34px;
+  font-stretch: 87.5%;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.intro p {
+  margin: 16px 0 0;
+  color: var(--soft);
+}
+
+form {
+  padding: 8px 40px 32px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--sheet);
+}
+
+section {
+  padding: 32px 0;
+}
+
+section + section {
+  border-top: 1px solid var(--rule);
+}
+
+h2 {
+  margin: 0 0 6px;
+  font-family: var(--display);
+  font-size: 22px;
+  font-weight: 600;
+}
+
+p {
+  margin: 0;
+}
+
+.help {
+  max-width: 62ch;
+  color: var(--soft);
+}
+
+label {
+  color: var(--soft);
+  font-size: 14px;
+}
+
+input,
+textarea,
+button {
+  color: inherit;
+  font: inherit;
+}
+
+/* One language: the pair large on the left, how to translate it on the right. */
+.language {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 12px 32px;
+  padding: 28px 0;
+}
+
+.language + .language {
+  border-top: 1px dashed var(--rule);
+}
+
+.pair {
+  color: var(--soft);
+  font-family: var(--display);
+  font-size: 20px;
+  font-stretch: 75%;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.naming label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.language input {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 0 0 6px;
+  border: 0;
+  border-bottom: 2px solid var(--rule);
+  border-radius: 0;
+  background: none;
+  font-family: var(--display);
+  font-size: 44px;
+  font-stretch: 75%;
+  font-weight: 700;
+  line-height: 1.05;
+}
+
+.language input:hover {
+  border-bottom-color: var(--line);
+}
+
+.language input:focus-visible {
+  border-bottom-color: var(--signal);
+  outline: none;
+}
+
+textarea,
+input[type='number'] {
+  display: block;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--field);
+}
+
+textarea {
+  width: 100%;
+  min-height: 160px;
+  field-sizing: content;
+  max-height: 60vh;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+input[type='number'] {
+  width: 104px;
+  margin-bottom: 8px;
+}
+
+button {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: none;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--field);
+}
+
+button[type='submit'] {
+  border-color: var(--signal);
+  background: var(--signal);
+  color: var(--on-signal);
+}
+
+button[type='submit']:hover {
+  background: color-mix(in srgb, var(--signal) 88%, var(--ink));
+}
+
+#add {
+  margin-top: 8px;
+}
+
+.delete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.delete p {
+  flex-basis: 100%;
+}
+
+/* "Dili sil" stays quiet until it is needed; the question after it does not. */
+.delete > button:only-child {
+  min-height: 32px;
+  margin-left: -8px;
+  padding: 0 8px;
+  border-color: transparent;
+  color: var(--soft);
+  font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+#models {
+  display: grid;
+  gap: 4px;
+  margin-top: 12px;
+}
+
+#models label {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 44px;
+  color: var(--ink);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+#models strong {
+  display: inline-block;
+  min-width: 76px;
+  font-family: var(--display);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+input[type='radio'] {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--signal);
+}
+
+[aria-invalid='true'],
+.language input[aria-invalid='true'] {
+  border-color: var(--problem);
+}
+
+.problem {
+  color: var(--problem);
+}
+
+.problem:empty {
+  display: none;
+}
+
+:focus-visible {
+  outline: 3px solid var(--signal);
+  outline-offset: 2px;
+}
+
+.save {
+  position: sticky;
+  bottom: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 24px;
+  padding: 12px 16px;
+  border: 1px solid var(--signal);
+  border-radius: 10px;
+  background: var(--sheet);
+  box-shadow: 0 6px 24px -8px rgb(0 0 0 / 28%);
+}
+
+.save[hidden] {
+  display: none;
+}
+
+.save span {
+  flex: 1 1 220px;
+}
+
+[role='status'] {
+  min-height: 24px;
+  margin-top: 16px;
+}
+
+@media (max-width: 900px) {
+  main {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    padding: 32px 16px 120px;
+  }
+
+  .intro {
+    position: static;
+  }
+
+  form {
+    padding: 0 20px 24px;
+  }
+
+  .language {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .language input {
+    font-size: 36px;
+  }
+}

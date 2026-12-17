@@ -1,3 +1,4 @@
+import type { Language } from './settings.ts';
 import { MAX_ITEMS, type ErrorCode, type HostResponse, type TranslationItem } from '../../shared/protocol.ts';
 
 const BATCH_MS = 150;
@@ -19,13 +20,17 @@ interface Page {
 }
 interface View {
   draw(id: string, state: MessageState, retry: () => void): void;
+  remove(id: string): void;
 }
 
-/** Translates each new message from a partner in the open chat. */
+type Send = (items: TranslationItem[], language: Language) => Promise<HostResponse>;
+
+/** Translates each new message from a partner in the open chat, when the chat has a language. */
 export class IncomingTranslator {
   readonly #page: Page;
   readonly #view: View;
-  readonly #send: (items: TranslationItem[]) => Promise<HostResponse>;
+  readonly #language: () => Language | null;
+  readonly #send: Send;
 
   #chatId: string | null = null;
   /** Tells the topics of a group apart, which have one chat id. */
@@ -35,12 +40,13 @@ export class IncomingTranslator {
   // A message id is unique only inside its chat, so these are kept by chat and message.
   readonly #states = new Map<string, MessageState>();
   readonly #texts = new Map<string, string>();
-  #batch: string[] = [];
+  #batch: { key: string; language: Language }[] = [];
   #batchTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(page: Page, view: View, send: (items: TranslationItem[]) => Promise<HostResponse>) {
+  constructor(page: Page, view: View, language: () => Language | null, send: Send) {
     this.#page = page;
     this.#view = view;
+    this.#language = language;
     this.#send = send;
   }
 
@@ -55,8 +61,13 @@ export class IncomingTranslator {
     const ids = this.#page.messageIds();
     if (!chat || !ids) return;
 
-    this.#findNew(ids);
-    for (const id of ids) this.#draw(this.#key(id));
+    // New messages are noted also without a language, so that choosing one later translates no history.
+    const language = this.#language();
+    this.#findNew(ids, language);
+    for (const id of ids) {
+      if (language) this.#draw(this.#key(id));
+      else if (this.#states.has(this.#key(id))) this.#view.remove(id);
+    }
   }
 
   #key(id: string): string {
@@ -67,42 +78,45 @@ export class IncomingTranslator {
    * A message is new when its id is above all seen before in this view. Many at once are
    * not new: Telegram loads a piece of the history when the owner scrolls or jumps down.
    */
-  #findNew(ids: string[]): void {
+  #findNew(ids: string[], language: Language | null): void {
     // A message that is still being sent has a temporary id with a fraction.
     const numbers = ids.map(Number).filter(Number.isInteger);
     const before = this.#newest;
     this.#newest = Math.max(before ?? 0, ...numbers);
     if (before === null) return;
     const added = numbers.filter((number) => number > before);
-    if (added.length <= MOST_AT_ONCE) for (const number of added) this.#read(String(number));
+    if (language && added.length <= MOST_AT_ONCE) for (const number of added) this.#read(String(number), language);
   }
 
-  #read(id: string): void {
+  #read(id: string, language: Language): void {
     const message = this.#page.readMessage(id);
     if (message?.author !== 'partner' || message.text === null || !/\p{L}/u.test(message.text)) return;
     const key = this.#key(id);
     this.#texts.set(key, message.text);
-    this.#enqueue(key);
+    this.#enqueue(key, language);
   }
 
-  #enqueue(key: string): void {
+  #enqueue(key: string, language: Language): void {
     this.#set(key, { status: 'pending' });
-    this.#batch.push(key);
+    this.#batch.push({ key, language });
     this.#batchTimer ??= setTimeout(() => this.#flush(), BATCH_MS);
   }
 
   #flush(): void {
     this.#batchTimer = undefined;
-    const keys = this.#batch;
+    const batch = this.#batch;
     this.#batch = [];
-    // The newest messages go first; they are the ones on screen.
-    for (let end = keys.length; end > 0; end -= MAX_ITEMS) void this.#translate(keys.slice(Math.max(0, end - MAX_ITEMS), end));
+    for (const [language, jobs] of Map.groupBy(batch, (job) => job.language)) {
+      const keys = jobs.map(({ key }) => key);
+      // The newest messages go first; they are the ones on screen.
+      for (let end = keys.length; end > 0; end -= MAX_ITEMS) void this.#translate(keys.slice(Math.max(0, end - MAX_ITEMS), end), language);
+    }
   }
 
-  async #translate(keys: string[]): Promise<void> {
+  async #translate(keys: string[], language: Language): Promise<void> {
     // The request names its items by number; the chat id would tell who the partner is.
     const items = keys.map((key, index) => ({ key: String(index + 1), text: this.#texts.get(key)! }));
-    const response = await this.#send(items);
+    const response = await this.#send(items, language);
     keys.forEach((key, index) => {
       if (response.type === 'result') {
         const text = response.items[index]!.text;
@@ -124,7 +138,8 @@ export class IncomingTranslator {
     // The page may already show another chat, with a message of the same number.
     if (!state || !key.startsWith(chat) || this.#page.openChat()?.id !== this.#chatId) return;
     this.#view.draw(key.slice(chat.length), state, () => {
-      if (this.#states.get(key)?.status !== 'pending') this.#enqueue(key);
+      const language = this.#language();
+      if (language && this.#states.get(key)?.status !== 'pending') this.#enqueue(key, language);
     });
   }
 }

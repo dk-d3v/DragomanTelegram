@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width">
+    <title>Telegram Translate ayarları</title>
+    <link rel="stylesheet" href="options.css">
+    <script type="module" src="options.js"></script>
+  </head>
+  <body>
+    <main>
+      <header class="intro">
+        <h1>Telegram Translate</h1>
+        <p>Bir sohbeti çevirmek için Telegram Web'de sohbetin başlığından dilini seçin. Dil seçilmemiş sohbetlere dokunulmaz.</p>
+      </header>
+
+      <form novalidate>
+        <section aria-labelledby="languages-title">
+          <h2 id="languages-title">Diller</h2>
+          <p class="help">Her dilin talimatı iki yönde de kullanılır: gelen mesajı Türkçeye, yazdığınızı o dile çevirirken. Boş bırakabilirsiniz.</p>
+          <div id="languages"></div>
+          <button type="button" id="add">Dil ekle</button>
+        </section>
+
+        <section aria-labelledby="model-title">
+          <h2 id="model-title">Çeviri modeli</h2>
+          <div id="models" role="radiogroup" aria-labelledby="model-title">
+            <label><input type="radio" name="model" value="haiku"><span><strong>Haiku</strong> En hızlısı, Claude limitinizden en az harcayan.</span></label>
+            <label><input type="radio" name="model" value="sonnet"><span><strong>Sonnet</strong> Daha özenli çeviri, biraz daha uzun bekleme.</span></label>
+            <label><input type="radio" name="model" value="opus"><span><strong>Opus</strong> En güçlüsü, limitinizden en çok harcayan.</span></label>
+          </div>
+        </section>
+
+        <section aria-labelledby="context-title">
+          <h2 id="context-title">Önceki mesajlar</h2>
+          <label for="context">Çeviriye eklenecek önceki mesaj sayısı</label>
+          <input type="number" id="context" min="0" max="50" step="1" inputmode="numeric" aria-describedby="context-help context-problem">
+          <p id="context-help" class="help">Claude'un konuşmanın gidişini anlaması içindir; 0 ile 50 arasında olabilir. Sayı büyüdükçe limitinizden daha çok harcanır.</p>
+          <p id="context-problem" class="problem"></p>
+        </section>
+
+        <div class="save" hidden>
+          <span>Kaydedilmemiş değişiklik var.</span>
+          <button type="button" id="undo">Geri al</button>
+          <button type="submit">Kaydet</button>
+        </div>
+        <p role="status"></p>
+      </form>
+    </main>
+  </body>
+</html>

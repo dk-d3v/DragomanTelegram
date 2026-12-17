@@ -24,6 +24,10 @@ export class MessageView {
     this.#page = page;
   }
 
+  remove(id: string): void {
+    this.#page.bubbleContent(id)?.querySelector(':scope > .tt-translation')?.remove();
+  }
+
   draw(id: string, state: MessageState, retry: () => void): void {
     const content = this.#page.bubbleContent(id);
     if (!content) return;

@@ -1,17 +1,15 @@
 import { keepButtonKeys } from './action-button.ts';
+import { ChatLanguages } from './chat-languages.ts';
 import { ComposeView } from './compose-view.ts';
 import { IncomingTranslator } from './incoming-translator.ts';
 import { MessageView } from './message-view.ts';
 import { showNotice, type Notice } from './notice.ts';
 import { OutgoingInterceptor } from './outgoing-interceptor.ts';
 import { TelegramPage } from './page-adapter.ts';
+import type { Language } from './settings.ts';
 import { WorkerConnection } from './worker-connection.ts';
 
 const SCAN_DELAY_MS = 50;
-// Phase 1 has one fixed language; phase 3 replaces this with the language of the chat.
-// Until then, Enter is caught only in the chat whose id is stored under this key in the browser.
-const TEST_CHAT = 'tt-test-chat';
-const LANGUAGE = { language: 'English', prompt: '', model: 'haiku' };
 
 const page = new TelegramPage(document);
 const reload = { text: 'Sayfayı yenile', run: () => location.reload() };
@@ -28,7 +26,16 @@ else if (location.pathname.startsWith('/k/')) {
 function start(): void {
   let connectionNotice: Notice | null = null;
   let sendKeyNotice: Notice | null = null;
-  const drawNotice = () => showNotice(page, page.openChat() ? (connectionNotice ?? sendKeyNotice) : null);
+  let storageNotice: Notice | null = null;
+  /** A chat without a language needs no word about translating. */
+  const drawNotice = () => showNotice(page, page.openChat() ? (storageNotice ?? (currentLanguage() ? (connectionNotice ?? sendKeyNotice) : null)) : null);
+
+  const chats = new ChatLanguages(chrome.storage.local, () => scanSoon());
+  const currentLanguage = (): Language | null => {
+    const chat = page.openChat();
+    return chat ? chats.languageOf(chat.id) : null;
+  };
+  const wording = ({ name, prompt }: Language) => ({ language: name, prompt, model: chats.settings.model });
 
   const connection = new WorkerConnection(
     () => chrome.runtime.connect(),
@@ -43,17 +50,17 @@ function start(): void {
     () => chrome.runtime?.id !== undefined,
   );
 
-  const translator = new IncomingTranslator(page, new MessageView(page), (items) =>
-    connection.request({ type: 'translate', priority: 'incoming', direction: 'toOwner', ...LANGUAGE, context: [], items }),
+  const translator = new IncomingTranslator(page, new MessageView(page), currentLanguage, (items, language) =>
+    connection.request({ type: 'translate', priority: 'incoming', direction: 'toOwner', ...wording(language), context: [], items }),
   );
 
   const interceptor = new OutgoingInterceptor({
     window,
     page,
     view: new ComposeView(page),
-    isOn: () => page.openChat()?.id === localStorage.getItem(TEST_CHAT),
-    translate: (text, signal) =>
-      connection.request({ type: 'translate', priority: 'outgoing', direction: 'toPartner', ...LANGUAGE, context: [], items: [{ key: 'box', text }] }, signal),
+    language: currentLanguage,
+    translate: (text, language, signal) =>
+      connection.request({ type: 'translate', priority: 'outgoing', direction: 'toPartner', ...wording(language), context: [], items: [{ key: 'box', text }] }, signal),
     onSendKey: (isEnter) => {
       sendKeyNotice = isEnter ? null : { text: "Telegram, mesajı Ctrl+Enter ile gönderecek biçimde ayarlı. Çeviri için Telegram ayarlarından Enter ile göndermeyi seçin." };
       drawNotice();
@@ -62,7 +69,7 @@ function start(): void {
   interceptor.attach();
 
   let scanTimer: ReturnType<typeof setTimeout> | undefined;
-  const scanSoon = () => {
+  function scanSoon(): void {
     scanTimer ??= setTimeout(() => {
       scanTimer = undefined;
       connection.check();
@@ -70,8 +77,17 @@ function start(): void {
       interceptor.checkChat();
       drawNotice();
     }, SCAN_DELAY_MS);
-  };
-  new MutationObserver(scanSoon).observe(document.documentElement, { childList: true, subtree: true });
-  connection.open();
-  scanSoon();
+  }
+
+  chats.load().then(
+    () => {
+      new MutationObserver(scanSoon).observe(document.documentElement, { childList: true, subtree: true });
+      connection.open();
+      scanSoon();
+    },
+    () => {
+      storageNotice = { text: 'Çeviri ayarları okunamadı.', action: reload };
+      drawNotice();
+    },
+  );
 }

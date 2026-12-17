@@ -15,6 +15,7 @@ let interceptor: OutgoingInterceptor;
 let requests: { text: string; signal: AbortSignal }[];
 let answer: (response: HostResponse) => void;
 let enabled: boolean;
+let used: string[];
 let wrongKey: boolean | null;
 
 const ok = (text: string): HostResponse => ({ id: 'x', type: 'result', ms: 1, items: [{ key: 'box', text }] });
@@ -28,11 +29,12 @@ beforeEach(() => {
   location.hash = '#1000001';
   const page = new TelegramPage(document);
   editor = new FakeEditor();
-  requests = []; enabled = true; wrongKey = null;
+  requests = []; enabled = true; wrongKey = null; used = [];
   interceptor = new OutgoingInterceptor({
     window, page, view: new ComposeView(page),
-    isOn: () => enabled,
-    translate: (text, signal) => {
+    language: () => (enabled ? { id: 'en', name: 'İngilizce', prompt: 'p' } : null),
+    translate: (text, language, signal) => {
+      used.push(language.name);
       requests.push({ text, signal });
       return new Promise((resolve) => { answer = resolve; });
     },
@@ -52,6 +54,7 @@ test('Enter translates the text and sends the translation once', async () => {
   expect(editor.press('Enter').defaultPrevented).toBe(true);
   expect(editor.keys).toEqual([]);
   expect(requests.map((r) => r.text)).toEqual(['Merhaba']);
+  expect(used).toEqual(['İngilizce']);
   expect(locked()).toBe(true);
   expect(status()).toContain('Çevriliyor');
   answer(ok('Hello')); await pause();

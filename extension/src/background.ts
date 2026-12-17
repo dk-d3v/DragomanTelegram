@@ -21,6 +21,8 @@ function post(tab: chrome.runtime.Port, message: WorkerMessage): void {
   if (tabs.has(tab)) tab.postMessage(message);
 }
 
+chrome.action.onClicked.addListener(() => void chrome.runtime.openOptionsPage());
+
 // The host runs only while a tab with Telegram Web A is open.
 chrome.runtime.onConnect.addListener((tab) => {
   tabs.add(tab);

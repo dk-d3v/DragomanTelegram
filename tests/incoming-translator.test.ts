@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { IncomingTranslator, type MessageState } from '../extension/src/incoming-translator.ts';
 import type { HostResponse, TranslationItem } from '../shared/protocol.ts';
+import type { Language } from '../extension/src/settings.ts';
+
+const english: Language = { id: 'en', name: 'İngilizce', prompt: 'p' };
 
 interface Row { id: string; author?: 'partner' | 'owner'; text?: string | null }
 
@@ -9,6 +12,8 @@ let view: string;
 let rows: Row[] | null;
 let drawn: { chat: string | null; id: string; state: MessageState; retry: () => void }[];
 let sent: TranslationItem[][];
+let languages: string[];
+let language: Language | null;
 let answer: (items: TranslationItem[]) => HostResponse | Promise<HostResponse>;
 let translator: IncomingTranslator;
 
@@ -32,7 +37,7 @@ async function show(...content: Row[]): Promise<void> {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  chat = null; view = ''; rows = []; drawn = []; sent = []; answer = translated;
+  chat = null; view = ''; rows = []; drawn = []; sent = []; languages = []; language = english; answer = translated;
   const page = {
     openChat: () => (chat === null ? null : { id: chat, view }),
     messageIds: () => rows?.map(({ id }) => id) ?? null,
@@ -41,10 +46,36 @@ beforeEach(() => {
       return row ? { author: row.author ?? 'partner' as const, text: row.text === undefined ? `text ${id}` : row.text } : null;
     },
   };
-  const messageView = { draw: (id: string, state: MessageState, retry: () => void) => { drawn.push({ chat, id, state, retry }); } };
-  translator = new IncomingTranslator(page, messageView, async (items) => { sent.push(items); return answer(items); });
+  const messageView = {
+    draw: (id: string, state: MessageState, retry: () => void) => { drawn.push({ chat, id, state, retry }); },
+    remove: (id: string) => { drawn.push({ chat, id, state: { status: 'removed' } as never, retry: () => {} }); },
+  };
+  translator = new IncomingTranslator(page, messageView, () => language, async (items, used) => {
+    sent.push(items); languages.push(used.name);
+    return answer(items);
+  });
 });
 afterEach(() => { vi.useRealTimers(); });
+
+test('a chat without a language is left alone, and its translations go when the language is switched off', async () => {
+  language = null;
+  await open('7', [{ id: '1' }]);
+  await show({ id: '1' }, { id: '2' });
+  expect(sent).toEqual([]);
+  language = english;
+  await show({ id: '1' }, { id: '2' }, { id: '3' });
+  expect(last('3')).toMatchObject({ status: 'done' });
+  language = null;
+  await show({ id: '1' }, { id: '2' }, { id: '3' });
+  expect(last('3')).toEqual({ status: 'removed' });
+});
+
+test('each request carries the language the chat has at that moment, with its prompt', async () => {
+  await open('7', [{ id: '1' }]);
+  language = { id: 'ar', name: 'Arapça', prompt: 'q' };
+  await show({ id: '1' }, { id: '2' });
+  expect(languages).toEqual(['Arapça']);
+});
 
 test('a new message of the partner is translated', async () => {
   await open('7', [{ id: '1' }]);

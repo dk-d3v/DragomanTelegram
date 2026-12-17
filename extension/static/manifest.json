@@ -6,7 +6,9 @@
   "minimum_chrome_version": "130",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA6QtcZUr/dXNAimxtGJ/aKF2Nv379v27QWHaApEz5HeZsX3pm/1ggd+xAP4mq6p54xhBZdq7+l/eU8E3e8hRBtWb4BSXF7+g+MMGmDpzoFpCaxpey/QhUHIqmWJqCXFYqJ/v1IZXG7UQxcxlNkoOvToz+hIWp9eB0lO6v9tgUlI4TQnsBMB6uuURORDHjs2XbsS3KmIpZfKZfgC3bYvYoej4WPdoVcUey59aK6Qws5yvw7wLa2d6TCGs2mgkTnUb0gZwRhXoaj+BCYmXDy6dQbIWPvpgR1TiYokIiRxgKMynnhnLLkNI0d4MKmbdJksDMA58fBvVXXMTgNt7ZI6cUjQIDAQAB",
   "permissions": [
-    "nativeMessaging"
+    "nativeMessaging",
+    "storage",
+    "unlimitedStorage"
   ],
   "background": {
     "service_worker": "background.js"
@@ -24,5 +26,12 @@
       ],
       "run_at": "document_idle"
     }
-  ]
+  ],
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "action": {
+    "default_title": "Çeviri ayarları"
+  }
 }

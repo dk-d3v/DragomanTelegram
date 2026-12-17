@@ -2,6 +2,7 @@ import type { HostResponse } from '../../shared/protocol.ts';
 import type { ComposeView } from './compose-view.ts';
 import { PROBLEMS } from './message-view.ts';
 import type { TelegramPage } from './page-adapter.ts';
+import type { Language } from './settings.ts';
 
 /** A little more than the native host's own limit, for a host that does not answer at all. */
 const ANSWER_LIMIT_MS = 25_000;
@@ -12,9 +13,9 @@ interface Parts {
   window: Window;
   page: TelegramPage;
   view: ComposeView;
-  /** Whether messages of the open chat are translated. */
-  isOn: () => boolean;
-  translate: (text: string, signal: AbortSignal) => Promise<HostResponse>;
+  /** The language of the open chat, or null when the chat is left alone. */
+  language: () => Language | null;
+  translate: (text: string, language: Language, signal: AbortSignal) => Promise<HostResponse>;
   /** Told at each Enter whether Telegram is set to send with it. */
   onSendKey: (isEnter: boolean) => void;
   answerLimitMs?: number;
@@ -66,7 +67,8 @@ export class OutgoingInterceptor {
     view.clear();
     // Ctrl+Enter sends the text as it is; Telegram does that by itself. It would also send with Alt or the Windows key.
     if (event.key !== 'Enter' || event.shiftKey || event.isComposing || (event.ctrlKey && !event.altKey)) return;
-    if (!this.#parts.isOn() || page.isEnlarged() || page.hasOtherUse()) return;
+    const language = this.#parts.language();
+    if (!language || page.isEnlarged() || page.hasOtherUse()) return;
     const content = page.readBox();
     if (!content || !/\p{L}/u.test(content.text)) return;
     if (page.isDialogOpen()) return this.#leaveToDialog(event, listsHadTheirTurn);
@@ -80,7 +82,7 @@ export class OutgoingInterceptor {
     if (page.isBoxCovered()) view.failed('Gönderilmedi. Yazı kutusunun üstü kapalıydı. Yeniden deneyin.');
     else if (page.isBotWriting()) view.failed('Gönderilmedi. Bot yanıtını yazıyor. Bitince yeniden deneyin.');
     else if (!content.isWhole) view.failed('Gönderilmedi. Kutuda çevrilemeyen bir öğe var (etiket, özel emoji, tablo gibi). Olduğu gibi göndermek için Ctrl+Enter.');
-    else void this.#translateAndSend(content.text);
+    else void this.#translateAndSend(content.text, language);
   }
 
   /** Enter is meant for the dialog, but with some dialogs Telegram would send the box as well. */
@@ -113,14 +115,14 @@ export class OutgoingInterceptor {
     if (!this.#isSending && this.#waitingIn !== null && this.#parts.page.openChat()?.view !== this.#waitingIn.chat) this.#waitingIn.leave();
   }
 
-  async #translateAndSend(original: string): Promise<void> {
+  async #translateAndSend(original: string, language: Language): Promise<void> {
     const { page, view } = this.#parts;
     const chat = page.openChat()?.view;
     if (chat === undefined) return;
     const running = new AbortController();
     this.#running = running;
     view.translating();
-    const problem = await this.#run(original, chat, running.signal).catch(() => PROBLEMS.BAD_REQUEST);
+    const problem = await this.#run(original, language, chat, running.signal).catch(() => PROBLEMS.BAD_REQUEST);
     if (this.#running !== running) return; // Cancelled, and perhaps started again since.
     this.#running = null;
     if (problem === null) view.clear();
@@ -128,9 +130,9 @@ export class OutgoingInterceptor {
   }
 
   /** Returns what went wrong, or null when the message was sent or the owner cancelled. */
-  async #run(original: string, chat: string, cancelled: AbortSignal): Promise<string | null> {
+  async #run(original: string, language: Language, chat: string, cancelled: AbortSignal): Promise<string | null> {
     const { page } = this.#parts;
-    const response = await this.#ask(original, chat, cancelled);
+    const response = await this.#ask(original, language, chat, cancelled);
     if (response === 'cancelled') return null;
     if (response === 'moved') return MOVED;
     if (response === 'timeout') return PROBLEMS.TIMEOUT;
@@ -164,7 +166,7 @@ export class OutgoingInterceptor {
   }
 
   /** The answer of the translator, unless the owner cancels, opens another chat or time runs out before it. */
-  #ask(text: string, chat: string, cancelled: AbortSignal): Promise<HostResponse | 'cancelled' | 'moved' | 'timeout'> {
+  #ask(text: string, language: Language, chat: string, cancelled: AbortSignal): Promise<HostResponse | 'cancelled' | 'moved' | 'timeout'> {
     const request = new AbortController();
     const answer = new Promise<HostResponse | 'cancelled' | 'moved' | 'timeout'>((resolve, reject) => {
       this.#waitingIn = {
@@ -187,7 +189,7 @@ export class OutgoingInterceptor {
         this.#parts.view.clear();
         resolve('cancelled');
       });
-      this.#parts.translate(text, request.signal).then(resolve, reject).finally(() => clearTimeout(timer));
+      this.#parts.translate(text, language, request.signal).then(resolve, reject).finally(() => clearTimeout(timer));
     });
     const waiting = this.#waitingIn;
     return answer.finally(() => {
