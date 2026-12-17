@@ -547,7 +547,12 @@ in a message is a mention by itself in Telegram. The extension therefore puts a
 mention shown as "@name" back as that text and any other mention as the link,
 takes the links from the box's copy, and checks that every mention that needs a
 node has one afterwards. A message with one mention, and one with two mentions
-on two lines, were checked this way in a large group with sending blocked.
+on two lines, were checked this way in a large group with sending blocked. With the owner's agreement one
+message with a mention was then sent in each of two large public groups. In the
+first, the group's admins (most likely an anti-spam bot) removed it and kept the
+owner from writing there for three days; in the second it stayed, its mention
+was a real mention, and its Turkish original stood under it. Test messages that
+mention strangers in public groups should not be sent again.
 
 ### Page self-check
 
