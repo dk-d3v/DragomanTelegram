@@ -674,6 +674,19 @@ Read in the development profile for `docs/superpowers/specs/2026-12-17-contest-a
   "New word challenge / Word: ar_u_d / Fill in & race to reply!". It is not answered: the feature
   is bound to the Scramble Word Bot's peer id, not to the wording.
 
+Checked live on 2026-12-17 in the development profile:
+
+- Off (the default): the group shows no note and the console no error.
+- The host with Haiku, asked directly from the service worker: OTENF gave OFTEN in 2.1 s (the
+  first post, with the contest worker starting), LPANET gave PLANET in 0.9 s, a "solved it" post
+  gave no answer.
+- The group was quiet for the whole check, so a real question was simulated in Saved Messages
+  with a build whose chat and bot ids pointed there: a question added to the page as the newest
+  message was answered and "PLANET" sent 2.3 s later, with the note under it; with text in the box
+  the answer was not sent, the note said why and the text stayed. The ids were set back and the
+  extension rebuilt afterwards.
+- Not checked live: a real question of the bot in the group, the dark theme of the note.
+
 ### Page self-check
 
 After every change of the page, in a chat with a language, the page adapter
