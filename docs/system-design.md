@@ -619,6 +619,18 @@ was held back). Turkish originals were checked live in the same session in Saved
 Messages (a message and a reply) and in a large public group; each appeared within
 three seconds.
 
+Found in the owner's everyday Chrome on 2026-12-17, in a large public group: a
+sent message stayed on the page with its temporary id (`8968495.000003`, status
+"succeeded") for minutes, while in other chats the final id came within a
+second; after a reload it had its final id (`8968496`). The originals were
+matched to final ids only and given up after 10 seconds, so in that group no
+Turkish original ever appeared. Now an original waits in storage
+(`origWaiting`) for up to a week: it is shown at once under the message with the
+temporary id when the text matches, and stored under the final id when the
+message shows it, also after a reload. The order decides only once, at the end
+of the first 10 seconds. Checked in the development profile: the original
+appeared at 0.76 s under the temporary id and was stored under the final id.
+
 No request names anyone. Every request hides the people it mentions: mentions in
 the box, mentions in the messages of the context and of incoming items (marked
 by Telegram with `data-entity-type` `MessageEntityMention` or

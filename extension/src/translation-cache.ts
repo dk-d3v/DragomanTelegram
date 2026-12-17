@@ -3,6 +3,8 @@ import type { StorageArea } from './settings.ts';
 const TRANSLATION = 'tr:';
 const ORIGINAL = 'orig:';
 const LIMIT = 20_000;
+/** One list of the originals that have not found their message yet. */
+const WAITING = 'origWaiting';
 /**
  * Marks the translations of this build. A build that translates with another engine
  * stored its own under the same keys; those are not shown as this build's.
@@ -23,6 +25,18 @@ interface StoredTranslation {
 interface StoredOriginal {
   text: string;
   engine: string;
+  at: number;
+}
+
+/** A sent message's Turkish text, before the message on the page has its final id. */
+export interface WaitingOriginal {
+  chatId: string;
+  /** The chat or topic it was sent in. */
+  view: string;
+  translation: string;
+  original: string;
+  /** The highest message id when it was sent; only a later message can be it. */
+  after: number;
   at: number;
 }
 
@@ -82,6 +96,17 @@ export class TranslationCache {
     const original = { text, engine: ENGINE, at: Date.now() };
     this.#entries.set(id, { ...this.#entries.get(id), original });
     this.#write({ [ORIGINAL + id]: original });
+  }
+
+  /** Originals of sent messages that wait for their message to show its final id. */
+  async waitingOriginals(): Promise<WaitingOriginal[]> {
+    const stored = await this.#storage.get([WAITING]).catch(() => ({}) as Record<string, unknown>);
+    const list = stored[WAITING];
+    return Array.isArray(list) ? (list as WaitingOriginal[]) : [];
+  }
+
+  keepWaitingOriginals(list: WaitingOriginal[]): void {
+    this.#storage.set({ [WAITING]: list }).catch((error: unknown) => console.warn('A Turkish original could not be kept:', error));
   }
 
   /** Removes the oldest entries past the limit. */

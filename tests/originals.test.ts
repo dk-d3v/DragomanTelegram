@@ -48,7 +48,8 @@ test('the Turkish original stands under the sent message once it has its final i
   await show({ id: '10', author: 'partner' });
   originals.expect('7', 'Hello there', 'Merhaba');
   await show({ id: '10', author: 'partner' }, { id: '10.0001', text: 'Hello there' });
-  expect(drawn.size).toBe(0);
+  expect(drawn.get('7:10.0001')).toEqual({ status: 'original', text: 'Merhaba' }); // Shown at once, not stored.
+  expect([...storage.data.keys()].some((key) => key.startsWith('orig:'))).toBe(false);
   await show({ id: '10', author: 'partner' }, { id: '11', text: 'Hello there' });
   expect(drawn.get('7:11')).toEqual({ status: 'original', text: 'Merhaba' });
   start(); drawn = new Map();
@@ -129,5 +130,44 @@ test('the originals go away when the chat is no longer translated', async () => 
 test('an original stored by another build is not shown', async () => {
   storage.data.set('orig:7:11', { text: 'Codex', at: 1 });
   await show({ id: '11' });
+  expect(drawn.size).toBe(0);
+});
+
+test('a message that keeps its temporary id, as Telegram sometimes leaves it, gets its original under it and keeps it after a reload', async () => {
+  await show({ id: '10', author: 'partner' });
+  originals.expect('7', 'Does anyone live in Turkey?', 'Türkiyede yaşayan var mı?');
+  await show({ id: '10', author: 'partner' }, { id: '10.000003', text: 'Does anyone live in Turkey?' });
+  await passTime(60_000);
+  await show({ id: '10', author: 'partner' }, { id: '10.000003', text: 'Does anyone live in Turkey?' });
+  expect(drawn.get('7:10.000003')).toEqual({ status: 'original', text: 'Türkiyede yaşayan var mı?' });
+  // The tab is reloaded: the message now has its final id.
+  start(); drawn = new Map();
+  await show({ id: '10', author: 'partner' }, { id: '11', text: 'Does anyone live in Turkey?' });
+  expect(drawn.get('7:11')).toEqual({ status: 'original', text: 'Türkiyede yaşayan var mı?' });
+  start(); drawn = new Map();
+  await show({ id: '10', author: 'partner' }, { id: '11', text: 'Does anyone live in Turkey?' });
+  expect(drawn.get('7:11')).toEqual({ status: 'original', text: 'Türkiyede yaşayan var mı?' });
+});
+
+test('a waiting original is not guessed onto a later message by order, and is given up after a week', async () => {
+  await show({ id: '10' });
+  originals.expect('7', 'See https://a.b', 'Bak https://a.b');
+  await show({ id: '10' }, { id: '10.0001', text: 'See a.b' });
+  await passTime(10_500);
+  await show({ id: '10' }, { id: '11', text: 'sent later from the phone' });
+  await passTime(1000);
+  expect(drawn.has('7:11')).toBe(false);
+  await passTime(8 * 24 * 3600_000);
+  start(); drawn = new Map();
+  await show({ id: '10' }, { id: '12', text: 'See https://a.b' });
+  expect(drawn.has('7:12')).toBe(false);
+});
+
+test('a waiting original belongs to its chat', async () => {
+  await show({ id: '10' });
+  originals.expect('7', 'Hello', 'Merhaba');
+  chat = '8'; view = '8';
+  start(); drawn = new Map();
+  await show({ id: '11', text: 'Hello' });
   expect(drawn.size).toBe(0);
 });
