@@ -108,3 +108,21 @@ test('names are shown as text, never as HTML', async () => {
   expect(document.querySelector('.language img, .language b')).toBeNull();
   expect($<HTMLTextAreaElement>('.language textarea').value).toBe('</textarea><b>');
 });
+
+test('contest answers are turned on with Save', async () => {
+  const box = $('#contest');
+  expect(box.checked).toBe(false);
+  expect(box.labels![0]!.textContent).toBe('Yarışma botuna otomatik cevap ver');
+  expect(box.getAttribute('aria-describedby')).toBe('contest-help');
+  box.click();
+  expect($('.save').hidden).toBe(false);
+  await submit();
+  expect((await loadSettings(storage)).contestAnswers).toBe(true);
+});
+
+test('a stored switch is shown ticked', async () => {
+  await saveSettings(storage, { ...(await loadSettings(storage)), contestAnswers: true });
+  document.documentElement.innerHTML = readFileSync('extension/static/options.html', 'utf8').replace(/<script.*<\/script>/, '');
+  await openOptions(document, storage);
+  expect($('#contest').checked).toBe(true);
+});

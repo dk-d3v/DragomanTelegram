@@ -30,6 +30,12 @@ describe('settings', () => {
     expect(parseSettings({ model: 'gpt', contextSize: -3, languages: 'no' })).toEqual(DEFAULT_SETTINGS);
     expect(parseSettings(undefined)).toEqual(DEFAULT_SETTINGS);
   });
+  test('contest answers are off unless the owner turned them on', () => {
+    expect(DEFAULT_SETTINGS.contestAnswers).toBe(false);
+    expect(parseSettings({}).contestAnswers).toBe(false);
+    expect(parseSettings({ contestAnswers: true }).contestAnswers).toBe(true);
+    expect(parseSettings({ contestAnswers: 'yes' }).contestAnswers).toBe(false);
+  });
   test('problems name the language and the field', () => {
     const languages = [{ id: 'a', name: 'Rusça', prompt: '' }, { id: 'b', name: ' rusça ', prompt: '' }, { id: 'c', name: ' ', prompt: '' }];
     expect(problemsIn({ ...DEFAULT_SETTINGS, languages })).toEqual([

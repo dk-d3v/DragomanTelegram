@@ -9,6 +9,7 @@ export async function openOptions(document: Document, storage: StorageArea): Pro
   const form = $<HTMLFormElement>('form');
   const list = $('#languages');
   const context = $<HTMLInputElement>('#context');
+  const contest = $<HTMLInputElement>('#contest');
   const saveBar = $('.save');
   const status = $('[role=status]');
   let stored = await loadSettings(storage);
@@ -17,6 +18,7 @@ export async function openOptions(document: Document, storage: StorageArea): Pro
     list.replaceChildren(...settings.languages.map(languageRow));
     for (const radio of form.querySelectorAll<HTMLInputElement>('input[name=model]')) radio.checked = radio.value === settings.model;
     context.value = String(settings.contextSize);
+    contest.checked = settings.contestAnswers;
     showProblems([]);
     update();
   }
@@ -30,6 +32,7 @@ export async function openOptions(document: Document, storage: StorageArea): Pro
         name: row.querySelector('input')!.value.trim(),
         prompt: row.querySelector('textarea')!.value.trim(),
       })),
+      contestAnswers: contest.checked,
     };
   }
 

@@ -15,6 +15,8 @@ export interface Settings {
   model: (typeof MODELS)[number];
   contextSize: number;
   languages: Language[];
+  /** Answer the contest bot of the one group it is made for, and send the answer (contest.ts). */
+  contestAnswers: boolean;
 }
 
 export interface ChatAssignment {
@@ -54,6 +56,7 @@ export const DEFAULT_SETTINGS: Settings = {
     { id: 'en', name: 'İngilizce', prompt: ENGLISH_PROMPT },
     { id: 'ar', name: 'Arapça', prompt: ARABIC_PROMPT },
   ],
+  contestAnswers: false,
 };
 
 export function parseSettings(value: unknown): Settings {
@@ -65,6 +68,7 @@ export function parseSettings(value: unknown): Settings {
     model: MODELS.find((model) => model === stored.model) ?? DEFAULT_SETTINGS.model,
     contextSize: isContextSize(stored.contextSize) ? stored.contextSize : DEFAULT_SETTINGS.contextSize,
     languages,
+    contestAnswers: stored.contestAnswers === true,
   };
 }
 

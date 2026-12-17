@@ -269,7 +269,19 @@ button[type='submit']:hover {
   font-weight: 600;
 }
 
-input[type='radio'] {
+label.switch {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 44px;
+  margin-top: 8px;
+  color: var(--ink);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+input[type='radio'],
+input[type='checkbox'] {
   flex: none;
   width: 20px;
   height: 20px;

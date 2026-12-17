@@ -664,7 +664,7 @@ have passed and a single such message is left does the order decide.
 Read in the development profile for `docs/superpowers/specs/2026-12-17-contest-autoanswer-design.md`:
 
 - The group "International Friendship Chat (IFC) | English Group" has the chat id `-1001604202383`.
-- "Scramble Word Bot" has the peer id `8115095173`. Its messages sit in a `.sender-group-container`
+- "Scramble Word Bot" (@ScrambleWordBot) has the peer id `8115095173`. Its messages sit in a `.sender-group-container`
   whose `.Avatar[data-peer-id]` carries that id, with the name in `.sender-title`. A question and
   the result after it ("<player> solved it! Coins won: 10, Time: 9s") can share one group.
 - A question reads "Scrambled Word Challenge! / Word: OTENF / Be the first to unscramble the
