@@ -484,6 +484,14 @@ The owner saw the options page (light theme) and the control in the header
 In the light theme the control was checked the same day: contrast 21:1 with a
 language chosen and 4.7:1 when off, the colour of Telegram's own secondary text.
 
+Phase 4 on the live page, 2026-12-17: choosing English for the test chat
+translated its seven messages of the partner at once; after the chat was closed
+and opened again the translations stood there with no request sent. The
+development profile had lost its stored data in between, because the extension
+had been removed and loaded again there, which deletes an extension's storage.
+Translations stored by the Codex build under the same keys carry no `engine`
+mark and are not shown.
+
 When Telegram answers the send button with a confirmation dialog, the
 translation stays in the box, because a yes would otherwise send the Turkish
 text.
@@ -615,6 +623,8 @@ are taken again in phases 1, 2 and 4.
 | Meaning that depends on an earlier message, 20 trials | 4 right without context, 18 with it | Yes |
 | Time `claude` spends outside the model call | Median 0.1 seconds | Yes |
 | Outgoing on the live Telegram page, Enter until the box is empty, 19 messages, no context (phase 2) | Median 0.78 seconds, shortest 0.68, longest 1.02 | Yes |
+| Outgoing on the live Telegram page with 15 context messages, Enter until the send button is pressed, 5 messages (phase 4) | 0.66 to 0.95 seconds, median 0.71 | Yes |
+| Meaning that depends on an earlier message, Haiku, 14 Telegram examples with and without context (phase 4) | Clearly better with context in 1 ("Mavisini": "The blue one" against "Its blue one"); equal in 12; wrong both ways in 1 | Yes |
 | Outgoing on the live WhatsApp page, Enter until the box is empty, 20 messages | Median 0.77 seconds | No; measured again in phase 2 |
 | Incoming on the live Telegram page, message visible to translation visible, 3 messages, no context (phase 1) | 0.98, 1.15 and 1.24 seconds | Yes |
 | Incoming on the live WhatsApp page, message visible to translation visible | 1.14 and 1.17 seconds | No; measured again in phase 1 |

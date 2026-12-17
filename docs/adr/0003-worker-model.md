@@ -106,4 +106,4 @@ replacement count to 1 turns option A into option C without other changes.
 
 1. [ ] Build a single worker against a fake `claude` program, so its tests need no login (phase 1).
 2. [ ] Add the second worker, the queue and worker replacement (phase 2).
-3. [ ] Measure the delay on the live Telegram page with 15 context messages and record it in the system design (phase 4).
+3. [x] Measure the delay on the live Telegram page with 15 context messages and record it in the system design (phase 4).
