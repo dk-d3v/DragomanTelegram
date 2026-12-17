@@ -6,8 +6,10 @@
  *   "_<thread>" or "_<view>" behind it in a topic or a special view. Writing to the
  *   address does not open a chat; Telegram clears it again.
  * - .messages-layout is the open chat. It is absent when no chat is open.
- * - .MiddleHeader floats over the messages. .MiddleHeaderPanesIsland under it holds
- *   the pinned message and similar panes, and has no height when there are none.
+ * - .MiddleHeader floats over the messages. Its .ChatInfo h3 holds the title, and its
+ *   .header-tools the round buttons (40 px, transparent until hovered).
+ *   .MiddleHeaderPanesIsland under it holds the pinned message and similar panes, and has
+ *   no height when there are none.
  * - .MessageList names its chat in data-list-key, "<chat id>_<thread>_<type>", with the
  *   thread -1 outside of topics. Its slide
  *   holds .messages-container, or .Loading until the messages are there.
@@ -46,6 +48,8 @@
  * - The live page has no data-testid attributes, although the source has them.
  */
 const CHAT = '.messages-layout';
+const HEADER_TITLE = '.MiddleHeader .ChatInfo h3';
+const HEADER_TOOLS = '.MiddleHeader .header-tools';
 const CONTENT_OF_LIST = ':scope > .Transition_slide > *';
 const LOADING = ':scope > .Transition_slide > .Loading';
 const MESSAGE = '.message-list-item';
@@ -74,6 +78,8 @@ export interface OpenChat {
   id: string;
   /** What is open of the chat: all of it, a topic, or a special view such as the pinned messages. */
   view: string;
+  /** The name in the header, kept with the chat's language for the owner's sake. */
+  title: string;
 }
 
 export interface ChatMessage {
@@ -98,7 +104,9 @@ export class TelegramPage {
 
   openChat(): OpenChat | null {
     const [, view, id] = /^#((-?\d+)(?:_.*)?)$/.exec(this.#document.location.hash) ?? [];
-    return view && id && this.#chat() ? { id, view } : null;
+    const chat = this.#chat();
+    if (!view || !id || !chat) return null;
+    return { id, view, title: chat.querySelector(HEADER_TITLE)?.textContent?.trim() ?? '' };
   }
 
   /** The ids in the open view, oldest first. Null while Telegram is still loading them. */
@@ -121,6 +129,11 @@ export class TelegramPage {
   /** The element inside the bubble that a translation can be appended to. */
   bubbleContent(id: string): Element | null {
     return this.#message(id)?.querySelector(CONTENT) ?? null;
+  }
+
+  /** Where the language control stands: before the buttons of the chat header. */
+  languageControlPlace(): Element | null {
+    return this.#chat()?.querySelector(HEADER_TOOLS) ?? null;
   }
 
   messageBox(): HTMLElement | null {

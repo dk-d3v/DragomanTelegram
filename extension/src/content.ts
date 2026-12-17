@@ -1,6 +1,7 @@
 import { keepButtonKeys } from './action-button.ts';
 import { ChatLanguages } from './chat-languages.ts';
 import { ComposeView } from './compose-view.ts';
+import { drawLanguageControl, removeLanguageControl } from './language-control.ts';
 import { IncomingTranslator } from './incoming-translator.ts';
 import { MessageView } from './message-view.ts';
 import { showNotice, type Notice } from './notice.ts';
@@ -68,11 +69,25 @@ function start(): void {
   });
   interceptor.attach();
 
+  const drawControl = () => {
+    const chat = page.openChat();
+    if (!chat) return removeLanguageControl(page);
+    drawLanguageControl(page, chats.settings.languages, chats.languageOf(chat.id)?.id ?? null, (languageId) => {
+      chats.assign(chat, languageId).catch(() => {
+        storageNotice = { text: 'Dil seçimi kaydedilemedi.', action: reload };
+        removeLanguageControl(page); // Drawn again with the choice that is in effect.
+        drawControl();
+        drawNotice();
+      });
+    });
+  };
+
   let scanTimer: ReturnType<typeof setTimeout> | undefined;
   function scanSoon(): void {
     scanTimer ??= setTimeout(() => {
       scanTimer = undefined;
       connection.check();
+      drawControl();
       translator.scan();
       interceptor.checkChat();
       drawNotice();

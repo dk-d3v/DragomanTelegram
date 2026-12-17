@@ -76,5 +76,5 @@ ways that are hard to see.
 
 ## Action items
 
-1. [ ] Write the fixed frame and test it with hostile message text and with an empty language prompt (phase 3).
-2. [ ] Use the owner's two starter prompts from `docs/prompts/english.md` and `docs/prompts/arabic.md` as the defaults (phase 3).
+1. [x] Write the fixed frame and test it with hostile message text and with an empty language prompt (phase 3).
+2. [x] Use the owner's two starter prompts from `docs/prompts/english.md` and `docs/prompts/arabic.md` as the defaults (phase 3).

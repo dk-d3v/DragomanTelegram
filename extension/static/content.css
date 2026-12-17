@@ -72,6 +72,45 @@
   cursor: progress;
 }
 
+/* The chat's language, quiet among the round buttons of the header. */
+.tt-language {
+  flex: none;
+  align-self: center;
+  max-width: 160px;
+  height: 40px;
+  margin: 0 4px 0 0;
+  padding: 0 28px 0 12px;
+  border: 0;
+  border-radius: 20px;
+  background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E") right 10px center / 14px no-repeat;
+  color: var(--color-text-secondary, inherit);
+  color-scheme: inherit;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  appearance: none;
+  cursor: pointer;
+}
+
+.tt-language[data-on='true'] {
+  color: var(--color-text, inherit);
+}
+
+.tt-language:hover {
+  background-color: var(--color-interactive-element-hover, rgb(128 128 128 / 8%));
+}
+
+.tt-language:focus-visible {
+  outline: 2px solid var(--color-primary, currentColor);
+  outline-offset: 1px;
+}
+
+.tt-language option {
+  background: var(--color-background, Canvas);
+  color: var(--color-text, CanvasText);
+}
+
 /* Without an open chat, and in Web K. */
 body > .tt-notice {
   position: fixed;

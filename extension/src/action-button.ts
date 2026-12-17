@@ -1,4 +1,6 @@
 const CLASS = 'tt-action';
+/** The language control in the chat header takes every key but Tab. */
+const CONTROL = 'tt-language';
 
 /** A small text button inside the Telegram page. Telegram does not learn that it was used. */
 export function actionButton(document: Document, text: string, act: () => void): HTMLButtonElement {
@@ -20,7 +22,9 @@ export function actionButton(document: Document, text: string, act: () => void):
  */
 export function keepButtonKeys(window: Window): void {
   window.addEventListener('keydown', (event) => {
-    const isOurs = (event.target as Element | null)?.classList?.contains(CLASS);
-    if (isOurs && (event.key === 'Enter' || event.key === ' ')) event.stopImmediatePropagation();
+    const classes = (event.target as Element | null)?.classList;
+    if (classes?.contains(CLASS) && (event.key === 'Enter' || event.key === ' ')) event.stopImmediatePropagation();
+    // Telegram would move a key to the message box, and send the box on Enter.
+    if (classes?.contains(CONTROL) && event.key !== 'Tab') event.stopImmediatePropagation();
   }, true);
 }

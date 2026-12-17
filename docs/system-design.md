@@ -294,7 +294,8 @@ emoji, line breaks, links, numbers and product codes, and write names in the
 script of the target language; answer with a JSON object
 `{"items":[{"key":…,"text":…}]}` and nothing else. One rule is checked for
 Telegram in phase 3: that a `@username`, a `#hashtag` and a `/command` in a
-message are kept as they are.
+message are kept as they are. Checked on 2026-12-17 with Haiku and Sonnet, in both
+directions: all three were kept, so no rule was added.
 
 Each request becomes one user message containing the language prompt, the
 context, the language to translate from, the language to translate into and the
@@ -466,6 +467,17 @@ message counts as sent when the box is empty or a new message of the owner is in
 the list, because Telegram can empty the box late. In a hidden tab neither may be
 visible in time; then the owner is told to look, and the Turkish text is not put
 back, because a second Enter would send the message twice.
+
+Phase 3, checked on the live page on 2026-12-17 with sending blocked: the chat
+language control stands in the chat header before Telegram's round buttons
+(`.header-tools`) and takes every key but Tab, because Telegram would otherwise
+move a key to the message box and send the box on Enter. With English and with
+Arabic chosen, Enter put the translation into that language in the box; with the
+control set to "Çeviri kapalı" Enter went to Telegram untouched. A prompt edited
+in the settings applied to the next message without reloading the page, an
+empty prompt gave a plain translation, and a message that asked the translator
+to forget its instructions was translated as a message. A model name the
+extension does not know, such as one left by another build, counts as Haiku.
 
 When Telegram answers the send button with a confirmation dialog, the
 translation stays in the box, because a yes would otherwise send the Turkish
