@@ -69,6 +69,16 @@
 }
 
 /* Telegram's own secondary colour is too faint here for small text. */
+/* Said by Dragoman about its contest answer, so muted like the other lines that are not a translation. */
+.tt-contest {
+  clear: both;
+  margin-top: 4px;
+  color: color-mix(in srgb, var(--color-text, currentColor) 70%, transparent);
+  font-size: 14px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
 .tt-translation[data-status='pending'],
 .tt-translation[data-status='same'],
 .tt-translation[data-status='original'] {

@@ -30,6 +30,19 @@ export class MessageView {
     this.#page.bubbleContent(id)?.querySelector(':scope > .tt-translation')?.remove();
   }
 
+  /** A line about the contest answer under a question of the contest bot; a new one replaces it. */
+  note(id: string, text: string): void {
+    const content = this.#page.bubbleContent(id);
+    if (!content) return;
+    const line = content.ownerDocument.createElement('div');
+    line.className = 'tt-contest';
+    line.lang = 'tr';
+    line.textContent = text;
+    const current = content.querySelector(':scope > .tt-contest');
+    if (current) current.replaceWith(line);
+    else content.append(line);
+  }
+
   /** `act` is the button of the state: translate, translate again, try again. */
   draw(id: string, state: MessageState, act: () => void): void {
     const content = this.#page.bubbleContent(id);

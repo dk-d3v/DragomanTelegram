@@ -237,3 +237,16 @@ test('reads a question of the contest bot and its sender', () => {
   expect(page.readMessage('4488251')?.text?.replace(/\u00a0/g, ' ')).toContain('Word: OTENF');
   expect(page.readMessage('4488251')?.text).not.toContain('18:08');
 });
+
+test('a contest note is drawn once under the question, apart from the translation', () => {
+  const view = new MessageView(page);
+  view.draw('102', { status: 'done', text: 'İlk metin' }, () => {});
+  view.note('102', 'Dragoman cevap verdi: OFTEN');
+  view.note('102', 'Yarışma: cevap gönderilemedi');
+  const notes = document.querySelectorAll('.tt-contest');
+  expect(notes).toHaveLength(1);
+  expect(notes[0]!.textContent).toBe('Yarışma: cevap gönderilemedi');
+  expect(notes[0]!.getAttribute('lang')).toBe('tr');
+  expect(document.querySelectorAll('.tt-translation')).toHaveLength(1);
+  view.note('999', 'nowhere'); // A question no longer on screen.
+});

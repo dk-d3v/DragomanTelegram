@@ -1,6 +1,7 @@
 import { keepButtonKeys } from './action-button.ts';
 import { ChatLanguages } from './chat-languages.ts';
 import { ComposeView } from './compose-view.ts';
+import { ContestAnswerer } from './contest.ts';
 import { drawLanguageControl, removeLanguageControl } from './language-control.ts';
 import { IncomingTranslator } from './incoming-translator.ts';
 import { MessageView } from './message-view.ts';
@@ -125,6 +126,18 @@ function start(): void {
       connection.request({ type: 'translate', priority: 'incoming', direction: 'toOwner', ...wording(language), context, items }),
   });
 
+  // Only in the one group and for the one bot it is made for, and only when the owner turned it on.
+  const contest = new ContestAnswerer({
+    page,
+    isOn: () => chats.settings.contestAnswers,
+    ask: async (text) => {
+      const response = await connection.request({ type: 'contest', model: chats.settings.model, text });
+      usage.see(response);
+      return response;
+    },
+    note: (id, text) => view.note(id, text),
+  });
+
   const interceptor = new OutgoingInterceptor({
     window,
     page,
@@ -172,6 +185,7 @@ function start(): void {
       if (!connection.isOutdated) {
         translator.scan();
         originals.scan();
+        contest.scan();
       }
       interceptor.checkChat();
       pageCheck.scan();
