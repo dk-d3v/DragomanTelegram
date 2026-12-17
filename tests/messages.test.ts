@@ -74,6 +74,15 @@ describe('reading messages', () => {
     expect(page.contextBefore('104', 1)).toEqual([{ from: 'partner', text: 'Ask Ann Lee and @bob_k now', mentions: ['Ann Lee', '@bob_k'] }]);
   });
 
+  test('a mentioned name with an emoji in it is read the way the text is, so that it can be hidden', () => {
+    const text = query('#message-103 .text-content');
+    text.firstChild!.replaceWith('Hi ', Object.assign(document.createElement('a'), { innerHTML: 'Ann <img alt="🌸"> Lee' }), '!');
+    text.querySelector('a')!.setAttribute('data-entity-type', 'MessageEntityMentionName');
+    const message = page.readMessage('103')!;
+    expect(message.mentions).toEqual(['Ann 🌸 Lee']);
+    expect(message.text).toContain(message.mentions[0]);
+  });
+
   test('emoji images, line breaks and reactions', () => {
     const text = query('#message-103 .text-content');
     text.innerHTML = 'Hi <img src="" class="emoji emoji-small opacity-transition slow shown open" alt="✅" draggable="false"><br>there<div class="Reactions">3</div>' + text.querySelector('.MessageMeta')!.outerHTML;

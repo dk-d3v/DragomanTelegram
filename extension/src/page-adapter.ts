@@ -145,7 +145,8 @@ export class TelegramPage {
     return {
       author: message.classList.contains('own') ? 'owner' : 'partner',
       text: (text && textOf(text)) || null,
-      mentions: text ? [...text.querySelectorAll(MENTION_IN_MESSAGE)].map((mention) => mention.textContent?.trim() ?? '').filter(Boolean) : [],
+      // Read like the text, emoji included, so that each name is found in it.
+      mentions: text ? [...text.querySelectorAll(MENTION_IN_MESSAGE)].map(textOf).filter(Boolean) : [],
     };
   }
 

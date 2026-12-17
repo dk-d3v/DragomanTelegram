@@ -560,6 +560,10 @@ by Telegram with `data-entity-type` `MessageEntityMention` or
 `MessageEntityMentionName`), and user names typed as text ("@" and 5 to 32
 letters, digits or underscores). Each becomes "@memberN", the same name the same
 number within one request, and the names are put back into the translation.
+A name is read the way the text is, emoji included; on 2026-12-17 four requests
+in a public group carried a display name with an emoji before this was fixed.
+After the fix, translations of messages with mentions had every name back and
+no placeholder left.
 
 A Turkish original is expected before the send button is pressed, because
 Telegram can give the message its final id before it empties the box. Only an
