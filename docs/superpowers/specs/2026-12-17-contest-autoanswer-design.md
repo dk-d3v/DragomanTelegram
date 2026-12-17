@@ -78,8 +78,9 @@ pressing Enter.
    "Yarışma: cevap gönderilmedi (kutuda yazın vardı)".
 6. **Switch.** The options page gets one checkbox, "Yarışma botuna otomatik
    cevap ver", off by default. Off means steps 1–5 do nothing.
-7. **Model.** Haiku for contest requests, whatever model translation uses.
-   *(My call: speed.)*
+7. **Model.** The model chosen for translation on the options page, so the
+   owner has one setting. *(The owner decided this; Haiku was proposed for
+   speed and set aside.)*
 
 ## Left to the builder
 
