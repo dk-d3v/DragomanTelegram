@@ -2,7 +2,6 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { createInterface } from 'node:readline';
 import type { ErrorCode } from '../shared/protocol.ts';
-import { SYSTEM_PROMPT } from './prompt.ts';
 
 export class EngineError extends Error {
   readonly code: ErrorCode;
@@ -26,14 +25,14 @@ export class Worker {
   #pending: Pending | null = null;
   #alive = true;
 
-  constructor(command: string, leadingArgs: string[], model: string, env: NodeJS.ProcessEnv) {
+  constructor(command: string, leadingArgs: string[], model: string, systemPrompt: string, env: NodeJS.ProcessEnv) {
     this.model = model;
     this.#child = spawn(command, [
       ...leadingArgs,
       '-p', '--model', model, '--safe-mode', '--strict-mcp-config', '--tools', '',
       '--no-session-persistence', '--verbose',
       '--input-format', 'stream-json', '--output-format', 'stream-json',
-      '--system-prompt', SYSTEM_PROMPT,
+      '--system-prompt', systemPrompt,
     ], { env, cwd: tmpdir(), windowsHide: true });
 
     this.exited = new Promise((resolve) => {
@@ -57,7 +56,7 @@ export class Worker {
   ask(content: string, timeoutMs: number): Promise<string> {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
-        this.#fail(new EngineError('TIMEOUT', 'No translation within the time limit.'));
+        this.#fail(new EngineError('TIMEOUT', 'No answer within the time limit.'));
         this.stop();
       }, timeoutMs);
       this.#pending = { resolve, reject, timer };

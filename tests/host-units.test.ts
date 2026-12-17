@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest';
-import { parseAnswer } from '../host/answer.ts';
+import { parseAnswer, parseContestAnswer } from '../host/answer.ts';
 import { workerEnvironment } from '../host/environment.ts';
 import { encodeFrame, FrameDecoder } from '../host/framing.ts';
-import { requestMessage } from '../host/prompt.ts';
+import { contestMessage, requestMessage } from '../host/prompt.ts';
 import { parseRequest } from '../host/validate.ts';
 
 const valid = {
@@ -116,4 +116,33 @@ test('the worker does not inherit API billing or Claude session variables', () =
   expect(workerEnvironment({
     PATH: 'p', ANTHROPIC_API_KEY: 'k', ANTHROPIC_BASE_URL: 'u', CLAUDECODE: '1', CLAUDE_CODE_SIMPLE: '1', CLAUDE_CONFIG_DIR: 'c',
   })).toEqual({ PATH: 'p', CLAUDE_CONFIG_DIR: 'c' });
+});
+
+describe('contest', () => {
+  test('reads an answer and its letters', () => {
+    expect(parseContestAnswer('{"answer":"OFTEN","letters":"OTENF"}')).toEqual({ answer: 'OFTEN', letters: 'OTENF' });
+    expect(parseContestAnswer('```json\n{"answer":"OFTEN","letters":null}\n```')).toEqual({ answer: 'OFTEN', letters: null });
+  });
+
+  test('a message without a question has no answer', () => {
+    expect(parseContestAnswer('{"answer":null,"letters":null}')).toEqual({ answer: null, letters: null });
+    expect(parseContestAnswer('{"answer":"  ","letters":"OTENF"}')).toEqual({ answer: null, letters: 'OTENF' });
+  });
+
+  test('rejects an answer that is not the agreed object', () => {
+    for (const answer of ['OFTEN', '{"answer":5}', '{"answer":"two\\nlines","letters":null}', '{"letters":"X"}', '[]']) {
+      expect(parseContestAnswer(answer)).toBeNull();
+    }
+  });
+
+  test('validates a contest request', () => {
+    const request = { id: 'c', type: 'contest', model: 'haiku', text: 'Word: OTENF' };
+    expect(parseRequest(request)).toEqual(request);
+    expect(() => parseRequest({ ...request, text: ' ' })).toThrow();
+    expect(() => parseRequest({ ...request, model: '--x' })).toThrow();
+  });
+
+  test('the question goes to Claude as data', () => {
+    expect(JSON.parse(contestMessage('Word: OTENF'))).toEqual({ message: 'Word: OTENF' });
+  });
 });

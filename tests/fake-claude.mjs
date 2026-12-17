@@ -26,9 +26,13 @@ const translated = (text) => (/[\s_]/.test(text) ? [...text].reverse().join('') 
 
 createInterface({ input: process.stdin }).on('line', (line) => setTimeout(() => {
   const request = JSON.parse(JSON.parse(line).message.content);
-  const text = request.items[0].text;
+  // A contest post carries a message instead of items.
+  const isContest = request.message !== undefined;
+  const text = isContest ? request.message : request.items[0].text;
   emit({ type: 'system', subtype: 'init' });
-  const good = JSON.stringify({ items: request.items.map((i) => ({ key: i.key, text: `[${request.translateInto === 'Türkçe' ? 'toOwner' : 'toPartner'}] ${translated(i.text)}` })) });
+  const good = isContest
+    ? JSON.stringify(/Word:/.test(text) ? { answer: 'OFTEN', letters: 'OTENF' } : { answer: null, letters: null })
+    : JSON.stringify({ items: request.items.map((i) => ({ key: i.key, text: `[${request.translateInto === 'Türkçe' ? 'toOwner' : 'toPartner'}] ${translated(i.text)}` })) });
 
   if (text === 'CRASH') process.exit(3);
   if (text === 'HANG') return;

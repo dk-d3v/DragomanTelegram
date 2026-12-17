@@ -8,6 +8,7 @@ import { ClaudeEngine } from '../host/engine.ts';
 import { encodeFrame, FrameDecoder } from '../host/framing.ts';
 import { runHost } from '../host/host.ts';
 import { openLog } from '../host/log.ts';
+import { CONTEST_PROMPT } from '../host/prompt.ts';
 import { HOST_VERSION } from '../shared/protocol.ts';
 
 const fake = fileURLToPath(new URL('./fake-claude.mjs', import.meta.url));
@@ -30,7 +31,7 @@ function start(options: { command?: string | null; findCommand?: () => string | 
     findCommand: options.findCommand,
     leadingArgs: [fake],
     env: { ...process.env, FAKE_CLAUDE_DIR: dir, FAKE_START_DELAY_MS: String(options.startDelayMs ?? 0), ANTHROPIC_API_KEY: 'secret' },
-    timeLimitsMs: { outgoing: options.timeoutMs ?? 10_000, incoming: options.timeoutMs ?? 10_000 },
+    timeLimitsMs: { outgoing: options.timeoutMs ?? 10_000, incoming: options.timeoutMs ?? 10_000, contest: options.timeoutMs ?? 10_000 },
   });
   done = runHost(input, output, engine, openLog(dir));
 }
@@ -229,4 +230,35 @@ test('a switched-on log names events, codes and times but never message text', a
   expect(log).toMatch(/1 result ms=\d+/);
   expect(log).toMatch(/2 error BAD_OUTPUT ms=\d+/);
   expect(log).not.toMatch(/Secret|Private|guidance|GARBAGE/);
+});
+
+const contest = (id: string, text: string) => ({ id, type: 'contest', model: 'haiku', text });
+
+test('answers a contest on its own worker', async () => {
+  start();
+  send(request('1', 'Hello')); send(contest('2', 'Word: OTENF'));
+  expect(await reply('2')).toMatchObject({ type: 'contest', answer: 'OFTEN', letters: 'OTENF' });
+  expect((await reply('2')).ms).toBeGreaterThanOrEqual(0);
+  await reply('1');
+  const prompts = starts().map(({ args }) => args[args.indexOf('--system-prompt') + 1]);
+  expect(prompts).toHaveLength(2);
+  expect(prompts).toContain(CONTEST_PROMPT);
+});
+
+test('a bot message that asks nothing gets no answer', async () => {
+  start();
+  send(contest('1', 'Round over'));
+  expect(await reply('1')).toMatchObject({ type: 'contest', answer: null, letters: null });
+});
+
+test('retries a contest answer that is not JSON once', async () => {
+  start();
+  send(contest('1', 'GARBAGE_ONCE'));
+  expect(await reply('1')).toMatchObject({ type: 'contest' });
+});
+
+test('a contest answer that stays wrong is BAD_OUTPUT', async () => {
+  start();
+  send(contest('1', 'GARBAGE'));
+  expect(await reply('1')).toMatchObject({ type: 'error', code: 'BAD_OUTPUT' });
 });

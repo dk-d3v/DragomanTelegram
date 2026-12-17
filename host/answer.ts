@@ -1,4 +1,4 @@
-import type { TranslationItem } from '../shared/protocol.ts';
+import type { ContestAnswer, TranslationItem } from '../shared/protocol.ts';
 
 /**
  * True when a translation repeats its whole source next to the translation, which is how a
@@ -15,15 +15,28 @@ function isExplained(source: string, translation: string): boolean {
   return isRepeated && (from.length >= 2 || /[()=]/.test(translation));
 }
 
+function parseJson(answer: string): unknown {
+  const body = answer.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  try {
+    return JSON.parse(body);
+  } catch {
+    return undefined;
+  }
+}
+
+/** The answer to a contest post, or null when it is not the agreed object or not one line. */
+export function parseContestAnswer(text: string): ContestAnswer | null {
+  const parsed = parseJson(text);
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed) || !('answer' in parsed)) return null;
+  const { answer, letters = null } = parsed as { answer: unknown; letters?: unknown };
+  if ((answer !== null && typeof answer !== 'string') || (letters !== null && typeof letters !== 'string')) return null;
+  if (typeof answer === 'string' && /[\r\n]/.test(answer.trim())) return null;
+  return { answer: answer?.trim() || null, letters: letters?.trim() || null };
+}
+
 /** Returns the translations in request order, or null when the answer does not fit the request. */
 export function parseAnswer(answer: string, requested: TranslationItem[]): TranslationItem[] | null {
-  const body = answer.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(body);
-  } catch {
-    return null;
-  }
+  const parsed = parseJson(answer);
   const items = (parsed as { items?: unknown } | null)?.items;
   if (!Array.isArray(items) || items.length !== requested.length) return null;
 

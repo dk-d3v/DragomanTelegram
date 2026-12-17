@@ -41,6 +41,20 @@ async function answer(message: unknown, engine: ClaudeEngine, log: Log): Promise
   if (request.type === 'status') {
     return { id, type: 'status', hostVersion: HOST_VERSION, ...(await engine.status()), workers: engine.workerCount };
   }
+  if (request.type === 'contest') {
+    log(`${id} contest model=${request.model}`);
+    const started = performance.now();
+    try {
+      const { answer, letters } = await engine.contest(request);
+      const ms = Math.round(performance.now() - started);
+      log(`${id} contest ms=${ms} answered=${answer !== null}`);
+      return { id, type: 'contest', ms, answer, letters };
+    } catch (error) {
+      const code = error instanceof EngineError ? error.code : 'WORKER_CRASHED';
+      log(`${id} error ${code}`);
+      return { id, type: 'error', code, message: (error as Error).message };
+    }
+  }
   const { priority, direction, items: { length: items }, context: { length: context }, model } = request;
   log(`${id} translate ${priority} ${direction} items=${items} context=${context} model=${model}`);
   const started = performance.now();

@@ -43,7 +43,15 @@ export interface CancelRequest {
   targetId: string;
 }
 
-export type HostRequest = TranslateRequest | StatusRequest | CancelRequest;
+/** A post of the contest bot; the answer is sent to the group as it is. */
+export interface ContestRequest {
+  id: string;
+  type: 'contest';
+  model: string;
+  text: string;
+}
+
+export type HostRequest = TranslateRequest | StatusRequest | CancelRequest | ContestRequest;
 
 export type ErrorCode =
   | 'HOST_UNREACHABLE'
@@ -79,4 +87,17 @@ export interface StatusResponse {
   workers: number;
 }
 
-export type HostResponse = ResultResponse | ErrorResponse | StatusResponse;
+export interface ContestAnswer {
+  /** Null when the post asks nothing to answer. */
+  answer: string | null;
+  /** The scrambled letters, when the question is a scrambled word. */
+  letters: string | null;
+}
+
+export interface ContestResponse extends ContestAnswer {
+  id: string;
+  type: 'contest';
+  ms: number;
+}
+
+export type HostResponse = ResultResponse | ErrorResponse | StatusResponse | ContestResponse;

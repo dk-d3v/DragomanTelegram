@@ -1,13 +1,16 @@
 import { execFile } from 'node:child_process';
-import type { Priority, TranslateRequest, TranslationItem } from '../shared/protocol.ts';
-import { parseAnswer } from './answer.ts';
+import type { ContestAnswer, ContestRequest, Priority, TranslateRequest, TranslationItem } from '../shared/protocol.ts';
+import { parseAnswer, parseContestAnswer } from './answer.ts';
 import { workerEnvironment } from './environment.ts';
-import { requestMessage } from './prompt.ts';
+import { CONTEST_PROMPT, contestMessage, requestMessage, SYSTEM_PROMPT } from './prompt.ts';
 import { WorkerSlot } from './worker-slot.ts';
 import { EngineError, Worker } from './worker.ts';
 
+/** A queue of its own: the two kinds of translation, and the contest posts. */
+export type LaneName = Priority | 'contest';
+
 /** From the start of a request's work to its answer, a retry included. */
-export const TIME_LIMITS_MS: Record<Priority, number> = { outgoing: 20_000, incoming: 30_000 };
+export const TIME_LIMITS_MS: Record<LaneName, number> = { outgoing: 20_000, incoming: 30_000, contest: 20_000 };
 
 export interface ClaudeOptions {
   /** Path of the claude program, or null when it was not found. */
@@ -16,7 +19,7 @@ export interface ClaudeOptions {
   findCommand?: () => string | null;
   leadingArgs?: string[];
   env: NodeJS.ProcessEnv;
-  timeLimitsMs: Record<Priority, number>;
+  timeLimitsMs: Record<LaneName, number>;
 }
 
 interface Job {
@@ -28,6 +31,7 @@ interface Job {
 
 /** One worker and its queue. */
 interface Lane {
+  name: LaneName;
   slot: WorkerSlot;
   queue: Promise<unknown>;
 }
@@ -36,8 +40,8 @@ interface Lane {
 export class ClaudeEngine {
   readonly #options: ClaudeOptions;
   readonly #env: NodeJS.ProcessEnv;
-  /** Separate lanes, so a message being sent never waits behind incoming ones. */
-  readonly #lanes: Record<Priority, Lane>;
+  /** Separate lanes, so a message being sent never waits behind incoming ones, nor a contest answer behind either. */
+  readonly #lanes: Record<LaneName, Lane>;
   readonly #jobs = new Map<string, Job>();
   #closed = false;
   #command: string | null;
@@ -46,29 +50,41 @@ export class ClaudeEngine {
     this.#options = options;
     this.#command = options.command;
     this.#env = workerEnvironment(options.env);
-    const lane = (): Lane => ({ slot: new WorkerSlot((model) => this.#startWorker(model)), queue: Promise.resolve() });
-    this.#lanes = { outgoing: lane(), incoming: lane() };
+    const lane = (name: LaneName, prompt: string): Lane =>
+      ({ name, slot: new WorkerSlot((model) => this.#startWorker(model, prompt)), queue: Promise.resolve() });
+    this.#lanes = { outgoing: lane('outgoing', SYSTEM_PROMPT), incoming: lane('incoming', SYSTEM_PROMPT), contest: lane('contest', CONTEST_PROMPT) };
   }
 
   get workerCount(): number {
     return Object.values(this.#lanes).filter(({ slot }) => slot.running).length;
   }
 
-  /** Starts the workers ahead of the first request, which would otherwise wait for one. */
+  /**
+   * Starts the translation workers ahead of the first request, which would otherwise wait for
+   * one. The contest worker starts with its first post, since most owners never turn it on.
+   */
   warmUp(model: string): void {
     if (this.#findCommand() === null) return;
-    for (const { slot } of Object.values(this.#lanes)) slot.warmUp(model);
+    for (const { slot } of [this.#lanes.outgoing, this.#lanes.incoming]) slot.warmUp(model);
   }
 
   translate(request: TranslateRequest): Promise<TranslationItem[]> {
-    const lane = this.#lanes[request.priority];
+    return this.#queue(request.id, this.#lanes[request.priority], request.model, requestMessage(request),
+      (answer) => parseAnswer(answer, request.items));
+  }
+
+  contest(request: ContestRequest): Promise<ContestAnswer> {
+    return this.#queue(request.id, this.#lanes.contest, request.model, contestMessage(request.text), parseContestAnswer);
+  }
+
+  #queue<T>(id: string, lane: Lane, model: string, message: string, parse: (answer: string) => T | null): Promise<T> {
     return new Promise((resolve, reject) => {
       const job: Job = { cancelled: false, worker: null, drop: () => reject(cancelled()) };
-      this.#jobs.set(request.id, job);
+      this.#jobs.set(id, job);
       lane.queue = lane.queue
-        .then(() => this.#run(request, job, lane.slot))
+        .then(() => this.#run(lane, model, message, parse, job))
         .then(resolve, reject)
-        .finally(() => this.#jobs.delete(request.id));
+        .finally(() => this.#jobs.delete(id));
     });
   }
 
@@ -94,22 +110,23 @@ export class ClaudeEngine {
     await Promise.all(Object.values(this.#lanes).map(({ slot }) => slot.close()));
   }
 
-  async #run(request: TranslateRequest, job: Job, slot: WorkerSlot): Promise<TranslationItem[]> {
-    const deadline = Date.now() + this.#options.timeLimitsMs[request.priority];
+  async #run<T>(lane: Lane, model: string, message: string, parse: (answer: string) => T | null, job: Job): Promise<T> {
+    const { slot } = lane;
+    const deadline = Date.now() + this.#options.timeLimitsMs[lane.name];
     for (let attempt = 1; ; attempt++) {
       if (job.cancelled) throw cancelled();
       if (this.#closed) throw new EngineError('WORKER_CRASHED', 'The native host is closing.');
       try {
-        job.worker = slot.take(request.model);
-        const answer = await job.worker.ask(requestMessage(request), Math.max(0, deadline - Date.now()));
-        const items = parseAnswer(answer, request.items);
-        if (!items) throw new EngineError('BAD_OUTPUT', 'The answer did not match the request.');
-        return items;
+        job.worker = slot.take(model);
+        const answer = await job.worker.ask(message, Math.max(0, deadline - Date.now()));
+        const parsed = parse(answer);
+        if (parsed === null) throw new EngineError('BAD_OUTPUT', 'The answer did not match the request.');
+        return parsed;
       } catch (error) {
         const code = error instanceof EngineError ? error.code : null;
         const spoiled = code === 'BAD_OUTPUT' || code === 'WORKER_CRASHED' || code === 'TIMEOUT' || code === 'CANCELLED';
         if (spoiled && !this.#closed) slot.renew();
-        const retry = code === 'BAD_OUTPUT' || (code === 'WORKER_CRASHED' && request.priority === 'incoming');
+        const retry = code === 'BAD_OUTPUT' || (code === 'WORKER_CRASHED' && lane.name === 'incoming');
         if (!retry || attempt === 2 || this.#closed) throw error;
       } finally {
         job.worker = null;
@@ -122,11 +139,11 @@ export class ClaudeEngine {
     return this.#command;
   }
 
-  #startWorker(model: string): Worker {
+  #startWorker(model: string, prompt: string): Worker {
     const command = this.#findCommand();
     const { leadingArgs = [] } = this.#options;
     if (command === null) throw new EngineError('CLAUDE_NOT_FOUND', 'claude.exe was not found on this computer.');
-    return new Worker(command, leadingArgs, model, this.#env);
+    return new Worker(command, leadingArgs, model, prompt, this.#env);
   }
 
   #output(args: string[]): Promise<string> {

@@ -4,6 +4,9 @@ type Fields = Record<string, unknown>;
 const isObject = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value);
 const isFilled = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
 
+// The model becomes a command line argument, so it must not read as an option.
+const isModel = (value: unknown): value is string => typeof value === 'string' && /^[a-z0-9][a-z0-9.\-[\]]*$/i.test(value);
+
 function check(condition: boolean, message: string): asserts condition {
   if (!condition) throw new Error(message);
 }
@@ -16,6 +19,12 @@ export function parseRequest(value: unknown): HostRequest {
     check(isFilled(value.targetId), 'targetId is missing');
     return { id: value.id, type: 'cancel', targetId: value.targetId };
   }
+  if (value.type === 'contest') {
+    const { model, text } = value;
+    check(isModel(model), 'invalid model');
+    check(isFilled(text), 'text is missing');
+    return { id: value.id, type: 'contest', model, text };
+  }
   check(value.type === 'translate', 'unknown request type');
 
   const { priority, direction, language, prompt, model, context, items } = value;
@@ -23,8 +32,7 @@ export function parseRequest(value: unknown): HostRequest {
   check(direction === 'toPartner' || direction === 'toOwner', 'unknown direction');
   check(isFilled(language), 'language is missing');
   check(typeof prompt === 'string', 'prompt is not text');
-  // The model becomes a command line argument, so it must not read as an option.
-  check(typeof model === 'string' && /^[a-z0-9][a-z0-9.\-[\]]*$/i.test(model), 'invalid model');
+  check(isModel(model), 'invalid model');
   check(Array.isArray(context), 'context is not a list');
   check(Array.isArray(items) && items.length >= 1 && items.length <= MAX_ITEMS, `items must hold 1 to ${MAX_ITEMS} entries`);
 
