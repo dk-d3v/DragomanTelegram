@@ -27,7 +27,8 @@ export function parseRequest(value: unknown): HostRequest {
   }
   check(value.type === 'translate', 'unknown request type');
 
-  const { priority, direction, language, prompt, model, context, items } = value;
+  const { priority, direction, language, prompt, model, mixed, context, items } = value;
+  check(mixed === undefined || mixed === true, 'invalid mixed');
   check(priority === 'outgoing' || priority === 'incoming', 'unknown priority');
   check(direction === 'toPartner' || direction === 'toOwner', 'unknown direction');
   check(isFilled(language), 'language is missing');
@@ -39,6 +40,7 @@ export function parseRequest(value: unknown): HostRequest {
 
   return {
     id: value.id, type: 'translate', priority, direction, language, prompt, model,
+    ...(mixed ? { mixed } : {}),
     context: context.map((entry: unknown) => {
       check(isObject(entry) && (entry.from === 'partner' || entry.from === 'owner') && typeof entry.text === 'string', 'invalid context entry');
       const { from, text, speaker, repliedTo } = entry;

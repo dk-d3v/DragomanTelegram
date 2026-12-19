@@ -25,7 +25,11 @@ const result = (text, isError = false) => emit({ type: 'result', subtype: 'succe
 const translated = (text) => (/[\s_]/.test(text) ? [...text].reverse().join('') : text);
 
 createInterface({ input: process.stdin }).on('line', (line) => setTimeout(() => {
-  const request = JSON.parse(JSON.parse(line).message.content);
+  const content = JSON.parse(line).message.content;
+  // A translation request comes in three lines of JSON around the two <chat_text> tags.
+  const request = content.includes('\n<chat_text id=')
+    ? Object.assign({}, ...content.split('\n').filter((_, index) => index % 2 === 0).map((part) => JSON.parse(part)))
+    : JSON.parse(content);
   // A contest post carries a message instead of items.
   const isContest = request.message !== undefined;
   const text = isContest ? request.message : request.items[0].text;

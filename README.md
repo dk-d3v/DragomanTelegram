@@ -89,7 +89,7 @@ one Chrome talks to.
 
   Telegram's own send button sends the text as it is, without translation. If anything goes wrong, nothing is sent: your text stays in the box and the reason stands above it. Members mentioned with @ stay mentioned in the translated message; the translator learns neither their names nor their ids. When you reply to a message, the translator is told which message you are answering.
 - **Contest answers.** Off by default; switched on under "Yarışma" on the settings page. It works only in the group International Friendship Chat (IFC) | English Group, and only for questions from Scramble Word Bot. A new question goes to Claude with the model chosen for translation, and the answer is sent as a plain message, without a reply or a mention. A note under the question shows what was sent, or why nothing was sent: the box held your text, the answer did not use the question's letters, the bot had already moved on.
-- **Settings.** Click the extension's icon in the Chrome toolbar: the languages and your instructions for each, the model, how many earlier messages go along for context, and the status of every part.
+- **Settings.** Click the extension's icon in the Chrome toolbar: the languages and your instructions for each (a language marked "Karma grup" is for a group whose members write in several languages: its instructions choose the language of each message you send, and marking a language with no instructions fills in the built-in ones from `docs/prompts/mixed-group.md`), the model, how many earlier messages go along for context, and the status of every part.
 
 ## What this version leaves out
 

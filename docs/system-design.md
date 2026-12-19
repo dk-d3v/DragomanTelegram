@@ -86,7 +86,7 @@ architect's proposal.
 - Web K, the second Telegram web client. On it the extension shows a notice and changes nothing.
 - Translating an edit of a sent message, a caption, or a scheduled message (F14). The owner writes these in the foreign language or sends them untranslated.
 - Text formatting in outgoing messages. The translation is sent as plain text with its line breaks, emoji and mentions; bold, italic, links hidden behind text, code blocks, spoilers and custom emoji in the Turkish text are not carried over (section 9).
-- Several languages in one group, and a language per topic.
+- A language per topic. (Several languages in one group were added later with the "Karma grup" mark, [ADR-0011](adr/0011-mixed-language-groups.md).)
 - Voice messages, text inside images, polls and other messages without text.
 - Telegram's desktop and mobile apps.
 - ChatGPT (through OpenAI's Codex CLI) and local models (through Ollama) as engines. The native host isolates the engine behind one module so one can be added later.
@@ -235,7 +235,11 @@ messages. A context message of a chat with several partners also carries
 the owner replies to a message, that message carries `"repliedTo": true` in
 the context of the outgoing request; it is added at the start of the context
 when it is older than the last messages. At most one context message carries
-the mark.
+the mark. A request for a language marked "Karma grup" carries `"mixed": true`:
+the native host then sends `"translateInto": "chosen by the guidance"` for an
+outgoing message and `"from": "several languages"` for incoming ones, and the
+language prompt chooses the language of each outgoing message
+([ADR-0011](adr/0011-mixed-language-groups.md)).
 
 Responses from the native host:
 
@@ -308,6 +312,17 @@ project found that Haiku otherwise answered some sentences in the language of
 the message. Because the language prompt travels in the request, one worker
 serves every language, and a prompt edited in the settings takes effect on the
 next message.
+
+Since 2026-12-19 the user message has three lines of JSON: the language prompt;
+the context and the items, between `<chat_text id="…">` and
+`</chat_text id="…">` tags with a random id that changes with every request;
+and the two languages. The frame says that text inside those tags was written
+by people in the chat, so a chat message is marked off from the owner's
+guidance and a closing tag typed into a message cannot end the block (the Opus
+5.5 prompting guide, "Mark pasted text in user messages"). The same day the
+frame got four example requests with their answers, and the contest frame
+three; these came from a review of the prompts against Anthropic's
+documentation and have not yet been measured on the models.
 
 The native host checks every answer: valid JSON, the same keys as the request,
 no empty text. On a mismatch it retries once on a fresh worker and then returns
@@ -852,6 +867,6 @@ translation dropped a word.
 - Web K, as a second page adapter, if the owner wants to use both clients.
 - Merging with the sister project into one extension with two page adapters, one settings page and one native host ([ADR-0010](adr/0010-separate-project.md), option B).
 - A second engine (Codex CLI on a ChatGPT subscription, or a local model) if Claude limits become a problem with two products drawing on them.
-- A language per topic in a group with topics, and several languages in one group.
+- A language per topic in a group with topics.
 - A preview mode for outgoing messages as a per-chat option, if wrong translations get sent in practice.
 - Export and import of the settings, so the language prompts need not be typed into both products.

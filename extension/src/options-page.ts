@@ -1,7 +1,10 @@
 import {
-  loadAssignments, loadSettings, problemsIn, saveSettings,
+  loadAssignments, loadSettings, MIXED_PROMPT, problemsIn, saveSettings,
   type Language, type Settings, type StorageArea,
 } from './settings.ts';
+
+const NAME = '.language-name';
+const MIXED = 'input.mixed';
 
 /** Runs the options page. Changes take effect only with "Kaydet". */
 export async function openOptions(document: Document, storage: StorageArea): Promise<void> {
@@ -29,8 +32,9 @@ export async function openOptions(document: Document, storage: StorageArea): Pro
       contextSize: context.value.trim() === '' ? NaN : Number(context.value),
       languages: [...list.querySelectorAll<HTMLElement>('.language')].map((row) => ({
         id: row.dataset.id!,
-        name: row.querySelector('input')!.value.trim(),
+        name: row.querySelector<HTMLInputElement>(NAME)!.value.trim(),
         prompt: row.querySelector('textarea')!.value.trim(),
+        mixed: row.querySelector<HTMLInputElement>(MIXED)!.checked,
       })),
       contestAnswers: contest.checked,
     };
@@ -52,6 +56,7 @@ export async function openOptions(document: Document, storage: StorageArea): Pro
 
     const name = document.createElement('input');
     name.id = nameId;
+    name.className = 'language-name';
     name.value = language.name;
     name.maxLength = 40;
     name.autocomplete = 'off';
@@ -71,7 +76,7 @@ export async function openOptions(document: Document, storage: StorageArea): Pro
     pair.textContent = 'Türkçe ⇄';
     const naming = document.createElement('div');
     naming.className = 'naming';
-    naming.append(pair, label(nameId, 'Dilin adı'), name, problem, deletion(row, language.id));
+    naming.append(pair, label(nameId, 'Dilin adı'), name, problem, ...mixedSwitch(language, prompt), deletion(row, language.id));
     const guiding = document.createElement('div');
     guiding.className = 'guiding';
     guiding.append(label(promptId, 'Nasıl çevrilsin?'), prompt);
@@ -80,6 +85,58 @@ export async function openOptions(document: Document, storage: StorageArea): Pro
     setGroupName();
     row.append(naming, guiding);
     return row;
+  }
+
+  /**
+   * Marks the language for a group whose members write in several languages (ADR-0011). The
+   * built-in prompt for such a group goes into an empty prompt at once, and is offered with a
+   * button where the owner's own prompt stands; the owner's text is never overwritten unasked.
+   */
+  function mixedSwitch(language: Language, prompt: HTMLTextAreaElement): HTMLElement[] {
+    const id = `mixed-${language.id}`;
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.id = id;
+    box.className = 'mixed';
+    box.checked = language.mixed;
+    box.setAttribute('aria-describedby', `${id}-help`);
+    const text = document.createElement('span');
+    text.textContent = 'Karma grup';
+    const wrapper = document.createElement('label');
+    wrapper.className = 'switch';
+    wrapper.append(box, text);
+    const help = document.createElement('p');
+    help.id = `${id}-help`;
+    help.className = 'help mixed-help';
+    help.textContent = 'Üyeleri farklı dillerde yazan gruplar için: yazdığınızın hangi dile çevrileceğini talimatınız seçer.';
+
+    const isBuiltIn = () => prompt.value.trim() === MIXED_PROMPT;
+    const load = button('Hazır talimatı yaz', () => {
+      prompt.value = MIXED_PROMPT;
+      prompt.focus();
+      status.textContent = 'Hazır karma grup talimatı yazıldı. Geri almak için “Geri al”.';
+      refresh();
+      update();
+    });
+    load.className = 'quiet load-prompt';
+    const refresh = () => { load.hidden = !box.checked || isBuiltIn(); };
+    // Only text that the mark itself put in is taken away with the mark.
+    let isFilledByMark = false;
+    box.addEventListener('change', () => {
+      if (box.checked && prompt.value.trim() === '') {
+        prompt.value = MIXED_PROMPT;
+        isFilledByMark = true;
+        status.textContent = 'Hazır karma grup talimatı yazıldı; kaydetmeden önce değiştirebilirsiniz.';
+      } else if (!box.checked && isFilledByMark && isBuiltIn()) {
+        prompt.value = '';
+        isFilledByMark = false;
+      }
+      refresh();
+      update();
+    });
+    prompt.addEventListener('input', refresh);
+    refresh();
+    return [wrapper, help, load];
   }
 
   function label(target: string, text: string): HTMLLabelElement {
@@ -109,7 +166,7 @@ export async function openOptions(document: Document, storage: StorageArea): Pro
     });
     const question = document.createElement('p');
     const yes = button('Evet, sil', () => {
-      const next = (row.nextElementSibling ?? row.previousElementSibling)?.querySelector('input') ?? $('#add');
+      const next = (row.nextElementSibling ?? row.previousElementSibling)?.querySelector<HTMLElement>(NAME) ?? $('#add');
       row.remove();
       next.focus();
       update();
@@ -124,7 +181,7 @@ export async function openOptions(document: Document, storage: StorageArea): Pro
 
   function showProblems(problems: ReturnType<typeof problemsIn>): void {
     const fields: [string, HTMLInputElement][] = [
-      ...[...list.querySelectorAll<HTMLElement>('.language')].map((row): [string, HTMLInputElement] => [`name:${row.dataset.id}`, row.querySelector('input')!]),
+      ...[...list.querySelectorAll<HTMLElement>('.language')].map((row): [string, HTMLInputElement] => [`name:${row.dataset.id}`, row.querySelector<HTMLInputElement>(NAME)!]),
       ['context', context],
     ];
     let first: HTMLInputElement | null = null;
@@ -158,14 +215,14 @@ export async function openOptions(document: Document, storage: StorageArea): Pro
     update();
   });
   $('#add').addEventListener('click', () => {
-    const row = languageRow({ id: crypto.randomUUID(), name: '', prompt: '' });
+    const row = languageRow({ id: crypto.randomUUID(), name: '', prompt: '', mixed: false });
     list.append(row);
-    row.querySelector('input')!.focus();
+    row.querySelector<HTMLInputElement>(NAME)!.focus();
     update();
   });
   $('#undo').addEventListener('click', () => {
     show(stored);
-    list.querySelector('input')?.focus();
+    list.querySelector<HTMLInputElement>(NAME)?.focus();
   });
   document.defaultView!.addEventListener('beforeunload', (event) => {
     if (isChanged()) event.preventDefault();

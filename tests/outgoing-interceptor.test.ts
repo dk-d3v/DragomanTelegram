@@ -38,7 +38,7 @@ beforeEach(() => {
   interceptor = new OutgoingInterceptor({
     window, page, view: new ComposeView(page),
     isBoxTaken: () => taken,
-    language: () => (enabled ? { id: 'en', name: 'İngilizce', prompt: 'p' } : null),
+    language: () => (enabled ? { id: 'en', name: 'İngilizce', prompt: 'p', mixed: false } : null),
     context: () => contextLines,
     translate: (text, language, context, signal) => {
       used.push(language.name);

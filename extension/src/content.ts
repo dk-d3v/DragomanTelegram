@@ -70,7 +70,7 @@ function start(): void {
     const chat = page.openChat();
     return chat ? chats.languageOf(chat.id) : null;
   };
-  const wording = ({ name, prompt }: Language) => ({ language: name, prompt, model: chats.settings.model });
+  const wording = ({ name, prompt, mixed }: Language) => ({ language: name, prompt, model: chats.settings.model, ...(mixed ? { mixed: true as const } : {}) });
 
   const connection = new WorkerConnection(
     () => chrome.runtime.connect(),

@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
-import { beforeEach, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test } from 'vitest';
 import { openOptions } from '../extension/src/options-page.ts';
-import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '../extension/src/settings.ts';
+import { DEFAULT_SETTINGS, loadSettings, MIXED_PROMPT, saveSettings } from '../extension/src/settings.ts';
 import { FakeStorage } from './fake-storage.ts';
 
 let storage: FakeStorage;
 const $ = <T extends HTMLElement = HTMLInputElement>(selector: string) => document.querySelector<T>(selector)!;
-const names = () => [...document.querySelectorAll<HTMLInputElement>('.language input')].map((i) => i.value);
+const names = () => [...document.querySelectorAll<HTMLInputElement>('.language .language-name')].map((i) => i.value);
 const button = (text: string, within: ParentNode = document) => [...within.querySelectorAll('button')].find((b) => b.textContent === text)!;
 const type = (element: HTMLInputElement | HTMLTextAreaElement, value: string) => { element.value = value; element.dispatchEvent(new Event('input', { bubbles: true })); };
 const submit = async () => { $('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await new Promise((r) => setTimeout(r, 5)); };
@@ -44,7 +44,7 @@ test('an edited prompt is stored with Save and not before', async () => {
 
 test('an added language gets the focus and its own id', async () => {
   button('Dil ekle').click();
-  expect(document.activeElement).toBe([...document.querySelectorAll('.language input')].at(-1));
+  expect(document.activeElement).toBe([...document.querySelectorAll('.language .language-name')].at(-1));
   type(document.activeElement as HTMLInputElement, 'Rusça');
   await submit();
   const { languages } = await loadSettings(storage);
@@ -53,14 +53,14 @@ test('an added language gets the focus and its own id', async () => {
 });
 
 test('a problem is shown at its field, gets the focus and nothing is stored', async () => {
-  type($('.language input'), 'Arapça');
+  type($('.language .language-name'), 'Arapça');
   await submit();
-  const field = document.querySelectorAll<HTMLInputElement>('.language input')[1]!;
+  const field = document.querySelectorAll<HTMLInputElement>('.language .language-name')[1]!;
   expect(field.getAttribute('aria-invalid')).toBe('true');
   expect(document.getElementById(field.getAttribute('aria-describedby')!)!.textContent).toBe('Bu adda bir dil zaten var.');
   expect(document.activeElement).toBe(field);
   expect(storage.data.has('settings')).toBe(false);
-  type($('.language input'), 'İngilizce');
+  type($('.language .language-name'), 'İngilizce');
   await submit();
   expect(document.querySelector('[aria-invalid=true]')).toBeNull();
   expect(storage.data.has('settings')).toBe(true);
@@ -81,7 +81,7 @@ test('deleting asks first and says how many chats lose their translation', async
 });
 
 test('Undo brings the stored settings back', () => {
-  type($('.language input'), 'X');
+  type($('.language .language-name'), 'X');
   $<HTMLInputElement>('input[value=sonnet]').click();
   button('Geri al').click();
   expect(names()).toEqual(['İngilizce', 'Arapça']);
@@ -90,7 +90,7 @@ test('Undo brings the stored settings back', () => {
 });
 
 test('a failed save says so and keeps the edits', async () => {
-  type($('.language input'), 'X');
+  type($('.language .language-name'), 'X');
   storage.broken = true;
   await submit();
   expect($('[role=status]').textContent).toContain('Kaydedilemedi');
@@ -103,7 +103,7 @@ test('nothing on the page names WhatsApp', () => {
 });
 
 test('names are shown as text, never as HTML', async () => {
-  await saveSettings(storage, { ...DEFAULT_SETTINGS, languages: [{ id: 'x', name: '<img src=x>', prompt: '</textarea><b>' }] });
+  await saveSettings(storage, { ...DEFAULT_SETTINGS, languages: [{ id: 'x', name: '<img src=x>', prompt: '</textarea><b>', mixed: false }] });
   await openOptions(document, storage);
   expect(document.querySelector('.language img, .language b')).toBeNull();
   expect($<HTMLTextAreaElement>('.language textarea').value).toBe('</textarea><b>');
@@ -118,6 +118,81 @@ test('contest answers are turned on with Save', async () => {
   expect($('.save').hidden).toBe(false);
   await submit();
   expect((await loadSettings(storage)).contestAnswers).toBe(true);
+});
+
+test('a language is marked for a group in several languages with its own switch, stored with Save', async () => {
+  const arabic = document.querySelectorAll('.language')[1]!;
+  const box = arabic.querySelector<HTMLInputElement>('input[type=checkbox]')!;
+  expect(box.checked).toBe(false);
+  expect(box.labels![0]!.textContent).toBe('Karma grup');
+  expect(document.getElementById(box.getAttribute('aria-describedby')!)!.textContent).toContain('hangi dile');
+  box.click();
+  expect($('.save').hidden).toBe(false);
+  await submit();
+  expect((await loadSettings(storage)).languages.map((l) => l.mixed)).toEqual([false, true]);
+  expect(names()).toEqual(['İngilizce', 'Arapça']);
+});
+
+test('a language stored for a group in several languages is shown so, and Undo brings it back', async () => {
+  await saveSettings(storage, { ...DEFAULT_SETTINGS, languages: [{ id: 'm', name: 'Karma', prompt: '', mixed: true }] });
+  await openOptions(document, storage);
+  const box = $('.language input[type=checkbox]');
+  expect(box.checked).toBe(true);
+  expect($('.save').hidden).toBe(true);
+  box.click();
+  button('Geri al').click();
+  expect($('.language input[type=checkbox]').checked).toBe(true);
+});
+
+describe('the built-in prompt for a group in several languages', () => {
+  const add = () => { button('Dil ekle').click(); return [...document.querySelectorAll<HTMLElement>('.language')].at(-1)!; };
+  const parts = (row: HTMLElement) => ({
+    box: row.querySelector<HTMLInputElement>('input[type=checkbox]')!,
+    prompt: row.querySelector<HTMLTextAreaElement>('textarea')!,
+    load: () => [...row.querySelectorAll('button')].find((b) => b.textContent === 'Hazır talimatı yaz' && !b.hidden),
+  });
+
+  test('fills an empty prompt when the language is marked, says so, and is stored with Save', async () => {
+    const row = add();
+    type(row.querySelector<HTMLInputElement>('.language-name')!, 'Karma');
+    const { box, prompt, load } = parts(row);
+    box.click();
+    expect(prompt.value).toBe(MIXED_PROMPT);
+    expect($('[role=status]').textContent).toContain('Hazır karma grup talimatı');
+    expect(load()).toBeUndefined(); // It already holds it.
+    await submit();
+    expect((await loadSettings(storage)).languages.at(-1)).toMatchObject({ name: 'Karma', prompt: MIXED_PROMPT, mixed: true });
+  });
+
+  test('taking the mark off before any edit takes the filled prompt away again', () => {
+    const { box, prompt } = parts(add());
+    box.click();
+    box.click();
+    expect(prompt.value).toBe('');
+  });
+
+  test('a prompt of the owner is never overwritten; a button offers the built-in one instead, and Undo brings the old one back', () => {
+    const english = document.querySelector<HTMLElement>('.language')!;
+    const { box, prompt, load } = parts(english);
+    expect(load()).toBeUndefined();
+    box.click();
+    expect(prompt.value).toBe(DEFAULT_SETTINGS.languages[0]!.prompt);
+    load()!.click();
+    expect(prompt.value).toBe(MIXED_PROMPT);
+    expect(document.activeElement).toBe(prompt);
+    expect($('.save').hidden).toBe(false);
+    button('Geri al').click();
+    expect($<HTMLTextAreaElement>('.language textarea').value).toBe(DEFAULT_SETTINGS.languages[0]!.prompt);
+    expect($('.language input[type=checkbox]').checked).toBe(false);
+  });
+
+  test('an edited built-in prompt stays when the mark is taken off', () => {
+    const { box, prompt } = parts(add());
+    box.click();
+    type(prompt, `${MIXED_PROMPT}\n\nOne more wish.`);
+    box.click();
+    expect(prompt.value).toContain('One more wish.');
+  });
 });
 
 test('a stored switch is shown ticked', async () => {

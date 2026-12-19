@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { ChatLanguages } from '../extension/src/chat-languages.ts';
-import { DEFAULT_SETTINGS, loadSettings, parseSettings, problemsIn, saveSettings } from '../extension/src/settings.ts';
+import { DEFAULT_SETTINGS, loadSettings, MIXED_PROMPT, parseSettings, problemsIn, saveSettings } from '../extension/src/settings.ts';
 import { FakeStorage } from './fake-storage.ts';
 
 let storage: FakeStorage;
@@ -19,9 +19,10 @@ describe('settings', () => {
     const file = (name: string) => readFileSync(`docs/prompts/${name}.md`, 'utf8').trim().replace(/\r\n/g, '\n');
     expect(english!.prompt).toBe(file('english'));
     expect(arabic!.prompt).toBe(file('arabic'));
+    expect(MIXED_PROMPT).toBe(file('mixed-group'));
   });
   test('saved settings are read back', async () => {
-    const settings = { ...DEFAULT_SETTINGS, model: 'sonnet' as const, contextSize: 0, languages: [{ id: 'x', name: 'Rusça', prompt: '' }] };
+    const settings = { ...DEFAULT_SETTINGS, model: 'sonnet' as const, contextSize: 0, languages: [{ id: 'x', name: 'Rusça', prompt: '', mixed: false }, { id: 'y', name: 'Karma', prompt: 'p', mixed: true }] };
     await saveSettings(storage, settings);
     expect(await loadSettings(storage)).toEqual(settings);
   });
@@ -36,8 +37,15 @@ describe('settings', () => {
     expect(parseSettings({ contestAnswers: true }).contestAnswers).toBe(true);
     expect(parseSettings({ contestAnswers: 'yes' }).contestAnswers).toBe(false);
   });
+  test('a language is for one partner language unless the owner marked it for a group in several', () => {
+    expect(DEFAULT_SETTINGS.languages.every((l) => l.mixed === false)).toBe(true);
+    const read = (mixed: unknown) => parseSettings({ languages: [{ id: 'x', name: 'Karma', prompt: '', mixed }] }).languages[0]!.mixed;
+    expect(read(true)).toBe(true);
+    expect(read(undefined)).toBe(false);
+    expect(read('yes')).toBe(false);
+  });
   test('problems name the language and the field', () => {
-    const languages = [{ id: 'a', name: 'Rusça', prompt: '' }, { id: 'b', name: ' rusça ', prompt: '' }, { id: 'c', name: ' ', prompt: '' }];
+    const languages = [{ id: 'a', name: 'Rusça', prompt: '', mixed: false }, { id: 'b', name: ' rusça ', prompt: '', mixed: false }, { id: 'c', name: ' ', prompt: '', mixed: false }];
     expect(problemsIn({ ...DEFAULT_SETTINGS, languages })).toEqual([
       { field: 'name:b', text: 'Bu adda bir dil zaten var.' },
       { field: 'name:c', text: 'Dilin adını yazın.' },
@@ -74,7 +82,7 @@ describe('chat languages', () => {
     const chats = new ChatLanguages(storage, changed); await chats.load();
     await chats.assign({ id: '1000001', title: 'A' }, 'en');
     changed.mockClear();
-    await saveSettings(storage, { ...DEFAULT_SETTINGS, languages: [{ id: 'en', name: 'İngilizce', prompt: 'Very formal.' }] });
+    await saveSettings(storage, { ...DEFAULT_SETTINGS, languages: [{ id: 'en', name: 'İngilizce', prompt: 'Very formal.', mixed: false }] });
     expect(chats.languageOf('1000001')!.prompt).toBe('Very formal.');
     expect(changed).toHaveBeenCalled();
   });

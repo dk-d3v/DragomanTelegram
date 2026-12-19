@@ -73,6 +73,7 @@ ways that are hard to see.
 - The first installation creates English and Arabic with the starter prompts the owner wrote (`docs/prompts/`).
 - The chat id must be stable. In Telegram Web A the address of the page carries the chat's own number, so the assignment survives a renamed contact or group and a changed user name (system design, section 3; confirmed on the live page in phase 1, open question Q1).
 - A group with topics has one language for the whole group, not one per topic.
+- A language can be marked for a group whose members write in several languages; its prompt then chooses the language of each outgoing message ([ADR-0011](0011-mixed-language-groups.md)).
 
 ## Action items
 

@@ -29,6 +29,8 @@ export interface TranslateRequest {
   language: string;
   prompt: string;
   model: string;
+  /** A group whose partners write in several languages: the prompt chooses the language of an outgoing message. */
+  mixed?: true;
   context: ContextMessage[];
   items: TranslationItem[];
 }

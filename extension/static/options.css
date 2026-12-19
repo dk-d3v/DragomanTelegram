@@ -136,7 +136,7 @@ button {
   line-height: 1;
 }
 
-.naming label {
+.naming label:not(.switch) {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -144,7 +144,7 @@ button {
   clip-path: inset(50%);
 }
 
-.language input {
+.language-name {
   display: block;
   width: 100%;
   margin-top: 4px;
@@ -160,11 +160,11 @@ button {
   line-height: 1.05;
 }
 
-.language input:hover {
+.language-name:hover {
   border-bottom-color: var(--line);
 }
 
-.language input:focus-visible {
+.language-name:focus-visible {
   border-bottom-color: var(--signal);
   outline: none;
 }
@@ -221,6 +221,32 @@ button[type='submit']:hover {
   margin-top: 8px;
 }
 
+/* "Karma grup" stands under the name, with its note close beneath. */
+.naming .switch {
+  margin-top: 16px;
+}
+
+.mixed-help {
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+/* Quiet like "Dili sil": a choice next to the switch, not a main action. */
+.load-prompt {
+  display: block;
+  min-height: 32px;
+  margin: 4px 0 0 -8px;
+  padding: 0 8px;
+  border-color: transparent;
+  color: var(--soft);
+  font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.load-prompt[hidden] {
+  display: none;
+}
 .delete {
   display: flex;
   flex-wrap: wrap;
@@ -290,7 +316,7 @@ input[type='checkbox'] {
 }
 
 [aria-invalid='true'],
-.language input[aria-invalid='true'] {
+.language-name[aria-invalid='true'] {
   border-color: var(--problem);
 }
 
@@ -398,7 +424,7 @@ dd {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .language input {
+  .language-name {
     font-size: 36px;
   }
 }

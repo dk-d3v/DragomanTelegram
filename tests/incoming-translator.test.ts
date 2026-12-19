@@ -9,7 +9,7 @@ import { FakeStorage } from './fake-storage.ts';
 
 interface Row { id: string; author?: 'partner' | 'owner'; text?: string | null; mentions?: string[] }
 
-const english: Language = { id: 'en', name: 'İngilizce', prompt: 'p' };
+const english: Language = { id: 'en', name: 'İngilizce', prompt: 'p', mixed: false };
 let chat: string | null;
 let view: string;
 let rows: Row[] | null;
