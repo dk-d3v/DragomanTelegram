@@ -23,6 +23,10 @@
  * - .Reactions can stand at the end of .text-content, before the time.
  * - In a group, .sender-group-container holds a run of messages of one sender and the
  *   sender's .Avatar[data-peer-id].
+ * - While the owner replies, the .Composer holds .ComposerEmbeddedMessage.open with an
+ *   .icon-reply, and .icon-quote as well for a reply with a quote. Its .embedded-text-wrapper
+ *   shows the replied text cut to about 256 characters with "…", or only the quoted part.
+ *   Neither it nor the replied message carries a mark that links the two, except the text.
  * - #editable-message-text is the message box, a ProseMirror editor. A line is a <p>;
  *   Shift+Enter makes a <br>. An empty line holds br.ProseMirror-trailingBreak, and after an
  *   emoji at the end of a line there is an img.ProseMirror-separator as well. Typing
@@ -83,7 +87,12 @@ const OLDER_DIALOG = '.Modal:not(.not-open)';
 /** The name inside a mention in the message box; the node also holds the member's avatar. */
 const MENTION_NAME = '[data-node-view-content]';
 const MENTION_LINK = 'a[href^="tg://user?id="]';
-const EDITOR_HELPERS = '.ProseMirror-trailingBreak, .ProseMirror-separator';
+/** The panel over the box while the owner replies, and what it holds. */
+const REPLY_PANEL = '.ComposerEmbeddedMessage.open';
+const REPLY_ICON = '.embedded-left-icon .icon-reply';
+const QUOTE_ICON = '.embedded-left-icon .icon-quote';
+const REPLY_TEXT = '.embedded-text-wrapper';
+const EDITOR_HELPERS ='.ProseMirror-trailingBreak, .ProseMirror-separator';
 const NO_COMPOSER = '.middle-column-footer.no-composer';
 /** A chat that Telegram keeps in the page while another one is on screen. */
 const HIDDEN_COPY = '.Transition_slide-inactive';
@@ -179,16 +188,22 @@ export class TelegramPage {
    * The last messages with text before the given one, or before the end of the chat, oldest
    * first. Several partners are told apart by number, so that no name or id is passed on.
    */
-  contextBefore(id: string | null, size: number): ContextLine[] {
+  contextBefore(id: string | null, size: number, repliedTo: string | null = null): ContextLine[] {
     const ids = this.messageIds() ?? [];
+    const picked: string[] = [];
+    for (let i = (id === null ? ids.length : ids.indexOf(id)) - 1; i >= 0 && picked.length < size; i--) {
+      if (this.readMessage(ids[i]!)?.text) picked.unshift(ids[i]!);
+    }
+    // The message replied to says what the item answers, so it comes along even when it is
+    // older than the last messages; it is then the oldest of them.
+    if (size > 0 && repliedTo !== null && !picked.includes(repliedTo) && this.readMessage(repliedTo)?.text) picked.unshift(repliedTo);
     const context: ContextLine[] = [];
     const senders: (string | null)[] = [];
-    for (let i = (id === null ? ids.length : ids.indexOf(id)) - 1; i >= 0 && context.length < size; i--) {
-      const message = this.readMessage(ids[i]!);
-      if (!message?.text) continue;
-      const text = message.text.length > CONTEXT_TEXT_LIMIT ? `${message.text.slice(0, CONTEXT_TEXT_LIMIT)}…` : message.text;
-      context.unshift({ from: message.author, text, mentions: message.mentions });
-      senders.unshift(message.author === 'partner' ? this.senderOf(ids[i]!) : null);
+    for (const messageId of picked) {
+      const message = this.readMessage(messageId)!;
+      const text = message.text!.length > CONTEXT_TEXT_LIMIT ? `${message.text!.slice(0, CONTEXT_TEXT_LIMIT)}…` : message.text!;
+      context.push({ from: message.author, ...(messageId === repliedTo ? { repliedTo: true as const } : {}), text, mentions: message.mentions });
+      senders.push(message.author === 'partner' ? this.senderOf(messageId) : null);
     }
     const partners = [...new Set(senders.filter((sender) => sender !== null))];
     if (partners.length < 2) return context;
@@ -196,6 +211,29 @@ export class TelegramPage {
       const sender = senders[index];
       return sender ? { ...message, speaker: partners.indexOf(sender) + 1 } : message;
     });
+  }
+
+  /**
+   * The message in the open list that the box replies to, or null. Telegram links the two
+   * only by the text, so the newest message whose text the panel shows is taken: the same
+   * text, its start when the panel cut it, or any part of it for a quote.
+   */
+  repliedMessageId(): string | null {
+    const panel = this.composeArea()?.querySelector(REPLY_PANEL);
+    const shown = panel?.querySelector(REPLY_TEXT);
+    if (!panel?.querySelector(REPLY_ICON) || !shown) return null;
+    let wanted = flat(textOf(shown));
+    const isCut = wanted.endsWith('…');
+    if (isCut) wanted = wanted.slice(0, -1).trimEnd();
+    if (wanted === '') return null;
+    const isQuote = Boolean(panel.querySelector(QUOTE_ICON));
+    const matches = (text: string) => (isQuote ? text.includes(wanted) : isCut ? text.startsWith(wanted) : text === wanted);
+    const ids = this.messageIds() ?? [];
+    for (let i = ids.length - 1; i >= 0; i--) {
+      const text = this.readMessage(ids[i]!)?.text;
+      if (text && matches(flat(text))) return ids[i]!;
+    }
+    return null;
   }
 
   /** The time on the bubble as Telegram shows it, such as "18:08". */
@@ -503,6 +541,11 @@ function textOf(element: Element): string {
     return [...node.childNodes].map(read).join('');
   };
   return read(element).trim();
+}
+
+/** Text with every run of white space as one space: the reply panel joins lines differently. */
+function flat(text: string): string {
+  return text.replace(/\s+/g, ' ').trim();
 }
 
 /** Elements inside a line that only format it. */

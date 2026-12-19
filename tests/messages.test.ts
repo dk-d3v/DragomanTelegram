@@ -131,6 +131,103 @@ describe('context', () => {
   });
 });
 
+describe('the message the owner replies to', () => {
+  // The panel as the live page showed it on 2026-12-19, names replaced.
+  const panel = (text: string, icons = '<i class="icon icon-reply" aria-hidden="true"></i>', state = 'open shown') =>
+    query('.Composer').insertAdjacentHTML('afterbegin', `<div class="ComposerEmbeddedMessage opacity-transition fast ${state} animated"><div class="ComposerEmbeddedMessage_inner peer-color-2"><div class="embedded-left-icon" role="button" tabindex="0">${icons}</div><div class="DbUwzy9t peer-color-2 Cm9Nsgvf EmbeddedMessage inside-input no-selection"><div class="ripple-container"></div><div class="message-text"><p class="embedded-text-wrapper shared-canvas-container">${text}</p><div class="message-title"><span class="embedded-sender-wrapper"><span class="embedded-sender">Test Partner</span></span></div></div></div><button type="button" class="Button embedded-cancel" aria-label="Cancel"></button></div></div>`);
+  const quote = '<i class="icon icon-reply" aria-hidden="true"></i><i class="icon icon-quote quote-reply" aria-hidden="true"></i>';
+  const setText = (id: string, html: string) => {
+    const text = query(`#message-${id} .text-content`);
+    text.innerHTML = html + text.querySelector('.MessageMeta')!.outerHTML;
+  };
+
+  test('is none while the box replies to nothing', () => {
+    expect(page.repliedMessageId()).toBeNull();
+  });
+
+  test('is found by its text', () => {
+    panel('The second text');
+    expect(page.repliedMessageId()).toBe('103');
+  });
+
+  test('a text that only begins the same is not the message', () => {
+    panel('The second');
+    expect(page.repliedMessageId()).toBeNull();
+  });
+
+  test('a long text is found by the part that the panel shows', () => {
+    setText('102', `${'line one\n'.repeat(40)}end`.replace(/\n/g, '<br>'));
+    panel(`${'line one\n'.repeat(28)}line…`);
+    expect(page.repliedMessageId()).toBe('102');
+  });
+
+  test('a quote is found inside the message it was taken from', () => {
+    panel('second', quote);
+    expect(page.repliedMessageId()).toBe('103');
+  });
+
+  test('emoji and line breaks are read alike in the panel and in the message', () => {
+    setText('103', 'Hi <img alt="✅" class="emoji"><br>there');
+    panel('Hi <img alt="✅" class="emoji emoji-small">\nthere');
+    expect(page.repliedMessageId()).toBe('103');
+  });
+
+  test('of two messages with the same text, the newer one is taken', () => {
+    setText('102', 'ok');
+    setText('104', 'ok');
+    panel('ok');
+    expect(page.repliedMessageId()).toBe('104');
+  });
+
+  test('a panel for editing or one that is closing is no reply', () => {
+    panel('The second text', '<i class="icon icon-edit" aria-hidden="true"></i>');
+    expect(page.repliedMessageId()).toBeNull();
+    query('.ComposerEmbeddedMessage').remove();
+    panel('The second text', undefined, 'shown');
+    expect(page.repliedMessageId()).toBeNull();
+  });
+
+  test('a message that is not in the list, such as one of another chat, is not found', () => {
+    panel('Something from elsewhere');
+    expect(page.repliedMessageId()).toBeNull();
+  });
+
+  test('is marked in the context when it is among the last messages', () => {
+    expect(page.contextBefore(null, 5, '103')).toEqual([
+      { from: 'partner', text: 'The first text', mentions: [] },
+      { from: 'partner', text: 'The second text', mentions: [], repliedTo: true },
+      { from: 'partner', text: 'The third text', mentions: [] },
+    ]);
+  });
+
+  test('is put at the start of the context when it is older than the last messages', () => {
+    expect(page.contextBefore(null, 1, '102')).toEqual([
+      { from: 'partner', text: 'The first text', mentions: [], repliedTo: true },
+      { from: 'partner', text: 'The third text', mentions: [] },
+    ]);
+  });
+
+  test('is left out when the context is switched off, or when it has no text', () => {
+    expect(page.contextBefore(null, 0, '102')).toEqual([]);
+    expect(page.contextBefore(null, 1, '101')).toEqual([{ from: 'partner', text: 'The third text', mentions: [] }]);
+    expect(page.contextBefore(null, 1, '999')).toEqual([{ from: 'partner', text: 'The third text', mentions: [] }]);
+  });
+
+  test('keeps its sender apart from the others in a group', () => {
+    const group = (peer: string, ...ids: string[]) => {
+      const box = document.createElement('div');
+      box.className = 'sender-group-container';
+      box.innerHTML = `<div class="Avatar" data-peer-id="${peer}"></div>`;
+      for (const id of ids) box.append(query(`#message-${id}`));
+      return box;
+    };
+    query('#message-101').parentElement!.append(group('555', '102'), group('777', '103', '104'));
+    expect(page.contextBefore(null, 1, '102').map(({ speaker, repliedTo }) => ({ speaker, repliedTo }))).toEqual([
+      { speaker: 1, repliedTo: true }, { speaker: 2, repliedTo: undefined },
+    ]);
+  });
+});
+
 describe('drawing a translation', () => {
   const block = (id: string) => document.querySelectorAll<HTMLElement>(`#message-${id} .tt-translation`);
   let view: MessageView;

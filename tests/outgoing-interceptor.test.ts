@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import { actionButton, keepButtonKeys } from '../extension/src/action-button.ts';
 import { ComposeView } from '../extension/src/compose-view.ts';
 import { OutgoingInterceptor } from '../extension/src/outgoing-interceptor.ts';
-import { TelegramPage } from '../extension/src/page-adapter.ts';
+import { TelegramPage, type ContextLine } from '../extension/src/page-adapter.ts';
 import type { HostResponse } from '../shared/protocol.ts';
 import { FakeEditor, installClipboard } from './fake-editor.ts';
 
@@ -20,6 +20,7 @@ let sentPairs: [string, string, string][];
 let wrongKey: boolean | null;
 let timeouts: number;
 let taken: boolean;
+let contextLines: ContextLine[];
 
 const ok = (text: string): HostResponse => ({ id: 'x', type: 'result', ms: 1, items: [{ key: 'box', text }] });
 const status = () => document.querySelector('.tt-compose')?.textContent ?? '';
@@ -32,12 +33,13 @@ beforeEach(() => {
   location.hash = '#1000001';
   const page = new TelegramPage(document);
   editor = new FakeEditor();
+  contextLines = [{ from: 'partner', text: 'Did Ann Lee and @bob_k come?', mentions: ['Ann Lee'] }];
   taken = false; requests = []; enabled = true; wrongKey = null; used = []; sentPairs = []; timeouts = 0;
   interceptor = new OutgoingInterceptor({
     window, page, view: new ComposeView(page),
     isBoxTaken: () => taken,
     language: () => (enabled ? { id: 'en', name: 'İngilizce', prompt: 'p' } : null),
-    context: () => [{ from: 'partner', text: 'Did Ann Lee and @bob_k come?', mentions: ['Ann Lee'] }],
+    context: () => contextLines,
     translate: (text, language, context, signal) => {
       used.push(language.name);
       requests.push({ text, signal, context });
@@ -284,6 +286,19 @@ test('names in the context and user names typed as text reach the translator as 
   expect(requests[0]!.context).toEqual([{ from: 'partner', text: 'Did @member3 and @member4 come?' }]);
   answer(ok('Let @member1 and @member2 come')); await pause(400);
   expect(editor.sent).toEqual(['Let Ann Lee and @deniz_haber come']);
+});
+
+test('the message the owner replies to reaches the translator marked, with its names hidden', async () => {
+  contextLines = [
+    { from: 'partner', speaker: 1, repliedTo: true, text: 'Is Ann Lee coming?', mentions: ['Ann Lee'] },
+    { from: 'partner', speaker: 2, text: 'Hello', mentions: [] },
+  ];
+  editor.set('Evet geliyor');
+  editor.press('Enter');
+  expect(requests[0]!.context).toEqual([
+    { from: 'partner', speaker: 1, repliedTo: true, text: 'Is @member1 coming?' },
+    { from: 'partner', speaker: 2, text: 'Hello' },
+  ]);
 });
 
 test('a translation that lost a mention, or has it twice, is not sent and the Turkish text keeps its mentions', async () => {

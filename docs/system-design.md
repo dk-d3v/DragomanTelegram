@@ -231,7 +231,11 @@ Requests from the extension:
 into the chat language) or `toOwner` (chat language into Turkish). `items`
 holds one entry for an outgoing message and up to 10 entries for incoming
 messages. A context message of a chat with several partners also carries
-`speaker`, a number that tells the partners apart without naming them.
+`speaker`, a number that tells the partners apart without naming them. When
+the owner replies to a message, that message carries `"repliedTo": true` in
+the context of the outgoing request; it is added at the start of the context
+when it is older than the last messages. At most one context message carries
+the mark.
 
 Responses from the native host:
 
@@ -652,6 +656,19 @@ A name is read the way the text is, emoji included; on 2026-12-17 four requests
 in a public group carried a display name with an emoji before this was fixed.
 After the fix, translations of messages with mentions had every name back and
 no placeholder left.
+
+The message the owner replies to goes along with an outgoing request, marked
+`"repliedTo": true` (2026-12-19). The reply panel over the box carries no
+message id, so the page adapter takes the newest message in the open list whose
+text the panel shows: equal to it, its start when the panel cut it with "…",
+or containing it for a reply with a quote, white space evened out. A replied
+message that is not in the list, such as one from another chat or one Telegram
+has unloaded, is left out. With a context size of 0 it is left out as well.
+Checked live in a public group, with the send held back on the page: a reply to
+a partner's message among the last 15 marked it in place (15 messages, with its
+`speaker`); a reply to one 28 messages back put it first, marked (16 messages);
+with the reply cancelled no message was marked. The native host accepted the
+mark and returned a translation each time.
 
 A Turkish original is expected before the send button is pressed, because
 Telegram can give the message its final id before it empties the box. Only an

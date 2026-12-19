@@ -48,6 +48,16 @@ Correction from the live page, 2026-12-16: the served page of Web A has no
 (`#editable-message-text`), `data-message-id` and `data-list-key`. The chat id
 in the address is a number for a chat with a user name, as the source says.
 
+Seen on the live page of Web A, 2026-12-19, in Saved Messages: while the owner
+replies to a message, the composer holds `.ComposerEmbeddedMessage.open` with
+`.embedded-left-icon .icon-reply` (a reply with a quote adds `.icon-quote`).
+Its `.embedded-text-wrapper` shows the replied text with line breaks and emoji
+images, cut to about 256 characters with "…"; for a quote it shows only the
+quoted part. `.embedded-sender` holds the sender's name ("Reply to quote by …"
+for a quote). The panel carries no message id, and the replied message has no
+mark in the list, so the extension finds it by its text. Cancelling the reply
+removes the panel from the page.
+
 ## Decision
 
 The extension works as a content script on the visible page of **Web A**. It

@@ -35,15 +35,21 @@ export function parseRequest(value: unknown): HostRequest {
   check(isModel(model), 'invalid model');
   check(Array.isArray(context), 'context is not a list');
   check(Array.isArray(items) && items.length >= 1 && items.length <= MAX_ITEMS, `items must hold 1 to ${MAX_ITEMS} entries`);
+  check(context.filter((entry) => isObject(entry) && entry.repliedTo !== undefined).length <= 1, 'more than one replied message');
 
   return {
     id: value.id, type: 'translate', priority, direction, language, prompt, model,
     context: context.map((entry: unknown) => {
       check(isObject(entry) && (entry.from === 'partner' || entry.from === 'owner') && typeof entry.text === 'string', 'invalid context entry');
-      const { from, text, speaker } = entry;
-      if (speaker === undefined) return { from, text };
-      check(typeof speaker === 'number' && Number.isInteger(speaker) && speaker >= 1, 'invalid speaker');
-      return { from, speaker, text };
+      const { from, text, speaker, repliedTo } = entry;
+      check(speaker === undefined || (typeof speaker === 'number' && Number.isInteger(speaker) && speaker >= 1), 'invalid speaker');
+      check(repliedTo === undefined || repliedTo === true, 'invalid repliedTo');
+      return {
+        from,
+        ...(speaker === undefined ? {} : { speaker }),
+        ...(repliedTo === undefined ? {} : { repliedTo }),
+        text,
+      };
     }),
     items: items.map((entry: unknown, index) => {
       check(isObject(entry) && isFilled(entry.key) && isFilled(entry.text), 'invalid item');

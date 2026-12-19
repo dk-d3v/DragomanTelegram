@@ -11,6 +11,8 @@ export interface ContextMessage {
   from: 'partner' | 'owner';
   /** Tells the partners apart when the messages come from several, as in a group. Counted from 1. */
   speaker?: number;
+  /** The message that the items reply to; at most one in a request. */
+  repliedTo?: true;
   text: string;
 }
 

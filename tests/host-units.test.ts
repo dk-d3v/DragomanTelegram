@@ -46,6 +46,12 @@ describe('request validation', () => {
     expect(JSON.parse(requestMessage(parseRequest(request) as Parameters<typeof requestMessage>[0])).context).toEqual(request.context);
   });
 
+  test('keeps the mark on the message that the items reply to', () => {
+    const request = { ...valid, context: [{ from: 'partner', speaker: 1, repliedTo: true, text: 'x' }, { from: 'owner', text: 'y' }] };
+    expect(parseRequest(request)).toEqual(request);
+    expect(JSON.parse(requestMessage(parseRequest(request) as Parameters<typeof requestMessage>[0])).context).toEqual(request.context);
+  });
+
   test('accepts a cancel request and requires its target', () => {
     expect(parseRequest({ id: 'c', type: 'cancel', targetId: 'r-1' })).toEqual({ id: 'c', type: 'cancel', targetId: 'r-1' });
     expect(() => parseRequest({ id: 'c', type: 'cancel' })).toThrow();
@@ -61,6 +67,8 @@ describe('request validation', () => {
     ['a model that looks like an option', { model: '--dangerously-skip-permissions' }],
     ['bad context', { context: [{ from: 'stranger', text: 'x' }] }],
     ...[0, 1.5, 'Ali'].map((speaker): [string, object] => [`speaker ${speaker}`, { context: [{ from: 'partner', speaker, text: 'x' }] }]),
+    ...[false, 'yes', 1].map((repliedTo): [string, object] => [`repliedTo ${repliedTo}`, { context: [{ from: 'partner', repliedTo, text: 'x' }] }]),
+    ['two replied messages', { context: [{ from: 'partner', repliedTo: true, text: 'x' }, { from: 'owner', repliedTo: true, text: 'y' }] }],
     ['missing language', { language: '' }],
   ])('rejects %s', (_name, change) => {
     expect(() => parseRequest({ ...valid, ...change })).toThrow();

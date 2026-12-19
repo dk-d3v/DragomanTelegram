@@ -147,7 +147,7 @@ function start(): void {
     view: new ComposeView(page),
     // While a part that sending needs is missing, Enter is left to Telegram, and the notice says so.
     language: () => (pageCheck.problem?.some(isNeededForSending) ? null : currentLanguage()),
-    context: () => page.contextBefore(null, chats.settings.contextSize),
+    context: () => page.contextBefore(null, chats.settings.contextSize, page.repliedMessageId()),
     translate: async (text, language, context, signal) => {
       const response = await connection.request({ type: 'translate', priority: 'outgoing', direction: 'toPartner', ...wording(language), context, items: [{ key: 'box', text }] }, signal);
       usage.see(response);
